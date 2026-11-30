@@ -1,0 +1,151 @@
+import { NextResponse } from "next/server";
+import { resources, type Resource } from "@/lib/config/resources";
+import { withUser } from "@/lib/db";
+import { requireUser } from "@/lib/server/auth";
+import { errorMessage } from "@/lib/utils";
+
+type Context = { params: Promise<{ table: string }> };
+
+function resourceFor(table: string): Resource {
+  const config = Object.values(resources).find((item) => item.table === table);
+  if (!config) throw new Error(`Unknown table: ${table}`);
+  return config;
+}
+
+function fail(error: unknown) {
+  const message = errorMessage(error);
+  if (message === "UNAUTHORIZED") {
+    return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+  if (message.startsWith("Unknown table")) {
+    return NextResponse.json({ error: message }, { status: 404 });
+  }
+  return NextResponse.json({ error: message }, { status: 500 });
+}
+
+export async function GET(request: Request, context: Context) {
+  try {
+    const user = await requireUser();
+    const { table } = await context.params;
+    const config = resourceFor(table);
+    const url = new URL(request.url);
+    const from = url.searchParams.get("from");
+    const to = url.searchParams.get("to");
+    const requested = url.searchParams.get("dateField") ?? "date";
+    const dateField =
+      config.columns.find(
+        (column) => column.key === requested && column.format === "date",
+      )?.key ?? null;
+
+    const rows = await withUser(user.id, async (client) => {
+      const values: unknown[] = [user.id];
+      let sql = `select * from public.${table} where user_id = $1`;
+      if (from && dateField) {
+        values.push(from);
+        sql += ` and ${dateField} >= $${values.length}`;
+      }
+      if (to && dateField) {
+        values.push(to);
+        sql += ` and ${dateField} <= $${values.length}`;
+      }
+      sql += ` order by ${config.sort ?? "created_at"} ${config.sort ? "asc" : "desc"}`;
+      const result = await client.query(sql, values);
+      return result.rows;
+    });
+
+    return NextResponse.json(rows);
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function POST(request: Request, context: Context) {
+  try {
+    const user = await requireUser();
+    const { table } = await context.params;
+    const config = resourceFor(table);
+    const body = (await request.json()) as Record<string, unknown>;
+    const reason = typeof body.reason === "string" ? body.reason : undefined;
+    const allowed = new Set(config.fields.map((field) => field.key));
+    const entries = Object.entries(body).filter(([key]) => allowed.has(key));
+    if (!entries.length) {
+      return NextResponse.json({ error: "No valid fields provided" }, { status: 400 });
+    }
+
+    const columns = entries.map(([key]) => key).join(", ");
+    const placeholders = entries.map((_, index) => `$${index + 2}`).join(", ");
+    const values = entries.map(([, value]) => value);
+    const rows = await withUser(user.id, async (client) => {
+      const result = await client.query(
+        `insert into public.${table} (user_id, ${columns}) values ($1, ${placeholders}) returning *`,
+        [user.id, ...values],
+      );
+      return result.rows;
+    }, reason);
+    return NextResponse.json(rows[0], { status: 201 });
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function PATCH(request: Request, context: Context) {
+  try {
+    const user = await requireUser();
+    const { table } = await context.params;
+    const config = resourceFor(table);
+    const body = (await request.json()) as Record<string, unknown>;
+    const reason = typeof body.reason === "string" ? body.reason : undefined;
+    const id = body.id;
+    if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
+
+    const allowed = new Set(config.fields.map((field) => field.key));
+    const entries = Object.entries(body).filter(
+      ([key, value]) => allowed.has(key) && key !== "id" && value !== undefined,
+    );
+    if (!entries.length) {
+      return NextResponse.json({ error: "No valid fields provided" }, { status: 400 });
+    }
+
+    const sets = entries.map(([key], index) => `${key} = $${index + 1}`).join(", ");
+    const values = [...entries.map(([, value]) => value), id, user.id];
+    const rows = await withUser(user.id, async (client) => {
+      const result = await client.query(
+        `update public.${table} set ${sets} where id = $${entries.length + 1} and user_id = $${entries.length + 2} returning *`,
+        values,
+      );
+      return result.rows;
+    }, reason);
+    if (!rows.length) {
+      return NextResponse.json({ error: "Record not found" }, { status: 404 });
+    }
+    return NextResponse.json(rows[0]);
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function DELETE(request: Request, context: Context) {
+  try {
+    const user = await requireUser();
+    const { table } = await context.params;
+    resourceFor(table);
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const reason = typeof body.reason === "string" ? body.reason : undefined;
+    const id = body.id ?? new URL(request.url).searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
+
+    const rowCount = await withUser(user.id, async (client) => {
+      const result = await client.query(
+        `delete from public.${table} where id = $1 and user_id = $2`,
+        [id, user.id],
+      );
+      return result.rowCount;
+    }, reason);
+    if (!rowCount) {
+      return NextResponse.json({ error: "Record not found" }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return fail(error);
+  }
+}

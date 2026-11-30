@@ -1,0 +1,429 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { apiFetch } from "@/lib/api";
+import { useDbStatus } from "@/lib/use-db-status";
+import { useI18n } from "@/lib/i18n/provider";
+import { useToast } from "@/lib/i18n/toast-provider";
+import { resources, type Column, type Field } from "@/lib/config/resources";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input, Label, Select, Textarea } from "@/components/ui/field";
+import { Modal } from "@/components/ui/modal";
+import { Badge, statusTone } from "@/components/ui/badge";
+import { EmptyState, ErrorBanner, Loading, SetupNotice } from "@/components/ui/states";
+import {
+  currency,
+  dateLabel,
+  downloadCsv,
+  errorMessage,
+  num,
+  numberLabel,
+  toCsv,
+} from "@/lib/utils";
+
+type Row = Record<string, unknown>;
+type Option = { value: string; label: string };
+
+const PAGE_SIZE = 10;
+
+const referenceTable: Record<string, string> = {
+  commodity_id: "commodities",
+  cage_id: "cages",
+  batch_id: "batches",
+  partner_id: "partners",
+  supplier_id: "partners",
+  buyer_id: "partners",
+  item_id: "inventory_items",
+};
+
+const refKey = (table: string, labelColumn: string) => `${table}:${labelColumn}`;
+
+export function ResourceManager({ resourceKey }: { resourceKey: string }) {
+  const config = resources[resourceKey];
+  if (!config) throw new Error(`Unknown resource: ${resourceKey}`);
+
+  const configured = useDbStatus();
+  const { t, locale } = useI18n();
+  const { notify } = useToast();
+  const numberLocale = locale === "id" ? "id-ID" : "en-US";
+
+  const [rows, setRows] = useState<Row[]>([]);
+  const [optionsByRef, setOptionsByRef] = useState<Record<string, Option[]>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [page, setPage] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    if (configured !== true) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      setRows(await apiFetch<Row[]>(`/api/data/${config.table}`));
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, [configured, config]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (configured !== true) return;
+    const specs = new Map<string, { table: string; labelColumn: string }>();
+    config.fields.forEach((f) => {
+      if (f.reference) specs.set(refKey(f.reference.table, f.reference.labelColumn), f.reference);
+    });
+    config.columns.forEach((c) => {
+      const table = referenceTable[c.key];
+      if (table) {
+        const labelColumn = table === "batches" ? "code" : "name";
+        specs.set(refKey(table, labelColumn), { table, labelColumn });
+      }
+    });
+
+    void Promise.all(
+      [...specs.entries()].map(async ([key, spec]) => {
+        try {
+          const items = await apiFetch<Array<Record<string, unknown>>>(
+            `/api/data/${spec.table}`,
+          );
+          return [
+            key,
+            items.map((item) => ({
+              value: String(item.id ?? ""),
+              label: String(item[spec.labelColumn] ?? ""),
+            })),
+          ] as const;
+        } catch {
+          return [key, []] as const;
+        }
+      }),
+    ).then((entries) => setOptionsByRef(Object.fromEntries(entries)));
+  }, [configured, config]);
+
+  useEffect(() => setPage(0), [query, resourceKey]);
+
+  const filtered = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return rows;
+    return rows.filter((row) =>
+      Object.values(row).some((value) =>
+        String(value ?? "").toLowerCase().includes(term),
+      ),
+    );
+  }, [rows, query]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const visible = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+
+  function openForm(row?: Row) {
+    setEditing(row ?? null);
+    setForm(
+      Object.fromEntries(
+        config.fields.map((f) => [
+          f.key,
+          row
+            ? String(row[f.key] ?? "")
+            : f.kind === "date"
+              ? new Date().toISOString().slice(0, 10)
+              : "",
+        ]),
+      ),
+    );
+    setFormOpen(true);
+  }
+
+  function fieldValue(field: Field) {
+    if (field.options) {
+      return (
+        <Select
+          value={form[field.key] ?? ""}
+          onChange={(event) =>
+            setForm((current) => ({ ...current, [field.key]: event.target.value }))
+          }
+        >
+          <option value="">-</option>
+          {field.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {t(option.labelKey)}
+            </option>
+          ))}
+        </Select>
+      );
+    }
+    if (field.reference) {
+      const key = refKey(field.reference.table, field.reference.labelColumn);
+      return (
+        <Select
+          value={form[field.key] ?? ""}
+          onChange={(event) =>
+            setForm((current) => ({ ...current, [field.key]: event.target.value }))
+          }
+        >
+          <option value="">-</option>
+          {(optionsByRef[key] ?? []).map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
+      );
+    }
+    if (field.kind === "textarea") {
+      return (
+        <Textarea
+          value={form[field.key] ?? ""}
+          onChange={(event) =>
+            setForm((current) => ({ ...current, [field.key]: event.target.value }))
+          }
+        />
+      );
+    }
+    return (
+      <Input
+        type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : "text"}
+        step={field.kind === "number" ? "any" : undefined}
+        value={form[field.key] ?? ""}
+        onChange={(event) =>
+          setForm((current) => ({ ...current, [field.key]: event.target.value }))
+        }
+      />
+    );
+  }
+
+  async function save() {
+    if (configured !== true) return;
+    const missing = config.fields.find(
+      (f) => f.required && !String(form[f.key] ?? "").trim(),
+    );
+    if (missing) {
+      notify(`${t(missing.labelKey)}: ${t("common.failed")}`, "error");
+      return;
+    }
+
+    const payload: Record<string, unknown> = {};
+    config.fields.forEach((f) => {
+      const raw = String(form[f.key] ?? "");
+      if (f.kind === "number") payload[f.key] = raw === "" ? 0 : num(raw);
+      else if (raw === "" && (f.reference || f.kind === "select" || f.kind === "date"))
+        payload[f.key] = null;
+      else payload[f.key] = raw;
+    });
+
+    setSaving(true);
+    let saveError: string | null = null;
+    try {
+      if (editing) {
+        await apiFetch(`/api/data/${config.table}`, {
+          method: "PATCH",
+          body: JSON.stringify({ id: editing.id, ...payload }),
+        });
+      } else {
+        await apiFetch(`/api/data/${config.table}`, {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+      }
+    } catch (cause) {
+      saveError = errorMessage(cause);
+    }
+    setSaving(false);
+
+    if (saveError) {
+      notify(saveError, "error");
+      return;
+    }
+    notify(t(editing ? "common.updated" : "common.created"));
+    setFormOpen(false);
+    await load();
+  }
+
+  async function remove(row: Row) {
+    if (configured !== true || !window.confirm(t("common.confirmDelete"))) return;
+    try {
+      await apiFetch(`/api/data/${config.table}`, {
+        method: "DELETE",
+        body: JSON.stringify({ id: row.id }),
+      });
+      notify(t("common.deleted"));
+      await load();
+    } catch (cause) {
+      notify(errorMessage(cause), "error");
+    }
+  }
+
+  function renderCell(row: Row, column: Column) {
+    const value = row[column.key];
+    if (value == null || value === "")
+      return <span className="text-slate-400">-</span>;
+    if (column.format === "currency") return currency(value, numberLocale);
+    if (column.format === "date") return dateLabel(value, locale);
+    if (column.format === "number") return numberLabel(value, numberLocale);
+    if (column.format === "status") {
+      const field = config.fields.find((f) => f.key === column.key);
+      if (field?.options) {
+        const option = field.options.find((o) => o.value === String(value));
+        return (
+          <Badge tone={statusTone(value)}>{option ? t(option.labelKey) : String(value)}</Badge>
+        );
+      }
+      const table = field?.reference?.table ?? referenceTable[column.key];
+      const labelColumn =
+        field?.reference?.labelColumn ?? (table === "batches" ? "code" : "name");
+      const label = table
+        ? optionsByRef[refKey(table, labelColumn)]?.find(
+            (option) => option.value === String(value),
+          )?.label
+        : null;
+      if (label) return label;
+      const translated = t(`options.${String(value)}`);
+      return (
+        <Badge tone={statusTone(value)}>
+          {translated === `options.${String(value)}` ? String(value) : translated}
+        </Badge>
+      );
+    }
+    return String(value);
+  }
+
+  function exportCsv() {
+    const content = toCsv(
+      filtered as Array<Record<string, unknown>>,
+      config.columns.map((column) => ({ key: column.key, label: t(column.labelKey) })),
+    );
+    downloadCsv(`${resourceKey}-${new Date().toISOString().slice(0, 10)}.csv`, content);
+  }
+
+  if (configured === null) return <Loading />;
+  if (!configured) return <SetupNotice />;
+
+  return (
+    <Card>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="relative min-w-56 flex-1">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            className="pl-9"
+            placeholder={t("common.search")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <Button variant="secondary" size="sm" onClick={exportCsv}>
+          <Download className="size-4" />
+          {t("common.exportCsv")}
+        </Button>
+        {!config.readOnly && (
+          <Button size="sm" onClick={() => openForm()}>
+            <Plus className="size-4" />
+            {t("common.add")}
+          </Button>
+        )}
+      </div>
+
+      {error && <ErrorBanner message={error} />}
+      {loading ? (
+        <Loading />
+      ) : visible.length === 0 ? (
+        <EmptyState />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                {config.columns.map((column) => (
+                  <th key={column.key} className="whitespace-nowrap px-3 py-2 font-medium">
+                    {t(column.labelKey)}
+                  </th>
+                ))}
+                {!config.readOnly && (
+                  <th className="px-3 py-2 text-right font-medium">{t("common.actions")}</th>
+                )}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {visible.map((row, index) => (
+                <tr key={String(row.id ?? index)} className="hover:bg-slate-50">
+                  {config.columns.map((column) => (
+                    <td key={column.key} className="whitespace-nowrap px-3 py-2.5">
+                      {renderCell(row, column)}
+                    </td>
+                  ))}
+                  {!config.readOnly && (
+                    <td className="px-3 py-2.5 text-right">
+                      <div className="inline-flex gap-1">
+                        <Button variant="ghost" size="sm" onClick={() => openForm(row)} aria-label={t("common.edit")}>
+                          <Pencil className="size-4" />
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => void remove(row)} aria-label={t("common.delete")}>
+                          <Trash2 className="size-4 text-red-500" />
+                        </Button>
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {filtered.length > PAGE_SIZE && (
+        <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
+          <span>
+            {filtered.length} {t("common.records")}
+          </span>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
+              &lsaquo;
+            </Button>
+            <span>
+              {page + 1} / {pageCount}
+            </span>
+            <Button variant="secondary" size="sm" disabled={page >= pageCount - 1} onClick={() => setPage((p) => p + 1)}>
+              &rsaquo;
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <Modal
+        open={formOpen}
+        title={editing ? t("common.edit") : t("common.add")}
+        onClose={() => setFormOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setFormOpen(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button onClick={() => void save()} disabled={saving}>
+              {t("common.save")}
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          {config.fields.map((field) => (
+            <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
+              <Label required={field.required}>{t(field.labelKey)}</Label>
+              {fieldValue(field)}
+            </div>
+          ))}
+        </div>
+      </Modal>
+    </Card>
+  );
+}
