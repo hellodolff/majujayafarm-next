@@ -136,7 +136,10 @@ export function MetricsPanel() {
               const metric = data.metrics[key];
               if (!metric) return null;
               return (
-                <div key={key} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                <div
+                  key={key}
+                  className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40"
+                >
                   <p className="text-xs text-slate-500">{t(`metrics.${key}`)}</p>
                   <p className="mt-1 text-sm font-semibold">{display(key, metric)}</p>
                   <div className="mt-1">

@@ -16,7 +16,7 @@ begin
   select id into b1 from public.batches where user_id = uid and code = 'BTH-2026-001';
   select id into b2 from public.batches where user_id = uid and code = 'BTH-2026-002';
   select id into layer from public.batches where user_id = uid and code = 'BTH-2025-014';
-  select id into item from public.inventory_items where user_id = uid order by name limit 1;
+  select id into item from public.inventory_items where user_id = uid order by quantity desc limit 1;
   if b1 is null then
     raise notice 'Run db/seed.sql first.';
     return;
@@ -71,6 +71,9 @@ begin
     (uid, b1, current_date - 14, 7, 50, 42500, 850, 90, 'random pen sample'),
     (uid, b1, current_date - 7, 14, 50, 71000, 1420, 130, 'random pen sample'),
     (uid, b1, current_date - 1, 20, 50, 102500, 2050, 160, 'random pen sample');
+
+  insert into public.goods_movements (user_id, date, item_id, type, quantity)
+  values (uid, current_date - 5, item, 'in', 2000);
 
   insert into public.feed_records
     (user_id, batch_id, date, item_id, phase, given_qty_kg, returned_qty_kg, leftover_qty_kg, unit_price, recorder)

@@ -312,7 +312,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
 
   return (
     <Card>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-56 flex-1">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
           <Input
@@ -342,7 +342,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
               <tr>
                 {config.columns.map((column) => (
                   <th key={column.key} className="whitespace-nowrap px-3 py-2 font-medium">
@@ -354,9 +354,9 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
                 )}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {visible.map((row, index) => (
-                <tr key={String(row.id ?? index)} className="hover:bg-slate-50">
+                <tr key={String(row.id ?? index)} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   {config.columns.map((column) => (
                     <td key={column.key} className="whitespace-nowrap px-3 py-2.5">
                       {renderCell(row, column)}
@@ -382,7 +382,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       )}
 
       {filtered.length > PAGE_SIZE && (
-        <div className="mt-4 flex items-center justify-between text-xs text-slate-500">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>
             {filtered.length} {t("common.records")}
           </span>
@@ -415,7 +415,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
           </>
         }
       >
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           {config.fields.map((field) => (
             <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
               <Label required={field.required}>{t(field.labelKey)}</Label>

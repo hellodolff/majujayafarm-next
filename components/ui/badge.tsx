@@ -4,11 +4,11 @@ import { cn } from "@/lib/utils";
 type Tone = "green" | "amber" | "red" | "blue" | "slate";
 
 const tones: Record<Tone, string> = {
-  green: "bg-brand-50 text-brand-700",
-  amber: "bg-amber-50 text-amber-700",
-  red: "bg-red-50 text-red-700",
-  blue: "bg-blue-50 text-blue-700",
-  slate: "bg-slate-100 text-slate-600",
+  green: "bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-400",
+  amber: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300",
+  red: "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300",
+  blue: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300",
+  slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
 };
 
 export function Badge({

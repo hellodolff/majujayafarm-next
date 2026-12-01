@@ -41,19 +41,17 @@ export async function GET(request: Request) {
         return result.rows as Row[];
       };
 
-      const [movements, batches, weights, feeds, eggs, harvests, sales, batchCosts, allocations, expenses] =
-        await Promise.all([
-          query("population_movements"),
-          query("batches", "start_date", "id"),
-          query("weight_records"),
-          query("feed_records"),
-          query("egg_productions"),
-          query("harvests"),
-          query("sales"),
-          query("batch_costs"),
-          query("cost_allocations"),
-          query("expenses"),
-        ]);
+      // A PoolClient handles one query at a time; read the ledgers sequentially.
+      const movements = await query("population_movements");
+      const batches = await query("batches", "start_date", "id");
+      const weights = await query("weight_records");
+      const feeds = await query("feed_records");
+      const eggs = await query("egg_productions");
+      const harvests = await query("harvests");
+      const sales = await query("sales");
+      const batchCosts = await query("batch_costs");
+      const allocations = await query("cost_allocations");
+      const expenses = await query("expenses");
 
       return { movements, batches, weights, feeds, eggs, harvests, sales, batchCosts, allocations, expenses };
     });
@@ -122,8 +120,12 @@ export async function GET(request: Request) {
     const henDays = raw.eggs.length ? sumBy(raw.eggs, "live_population") : birdDays;
 
     const harvestBirds = sumBy(raw.harvests, "birds");
-    const liveWeightKg = sumBy(raw.harvests, "live_weight_kg");
-    const carcassKg = sumBy(raw.harvests, "carcass_kg");
+    // FCR uses live weight only; carcass weight must never enter that denominator.
+    const liveWeightKg = sumBy(
+      raw.harvests.filter((row) => row.dasar_bobot !== "carcass"),
+      "live_weight_kg",
+    );
+    const netHarvestKg = sumBy(raw.harvests, "net_weight_kg");
     const revenue = sumBy(raw.sales, "net_amount");
 
     const healthCategories = ["medicine", "vaccine", "vitamin"];
@@ -162,7 +164,7 @@ export async function GET(request: Request) {
           )
         : 0;
 
-    const outputKg = liveWeightKg || eggMass;
+    const outputKg = netHarvestKg || liveWeightKg || eggMass;
     const hppKg = M.hppPerUnit(totalCost, outputKg);
     const hppBird = M.hppPerUnit(totalCost, harvestBirds);
     const hppEgg = M.hppPerUnit(totalCost, goodEggs);

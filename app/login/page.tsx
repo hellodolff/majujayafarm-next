@@ -9,6 +9,7 @@ import { useDbStatus } from "@/lib/use-db-status";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 import { ErrorBanner, SetupNotice } from "@/components/ui/states";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn, errorMessage } from "@/lib/utils";
 
 export default function LoginPage() {
@@ -43,9 +44,12 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-slate-100 p-4">
+    <main className="relative grid min-h-screen place-items-center bg-slate-100 p-4 transition-colors dark:bg-[#080f1d]">
+      <div className="absolute right-4 top-4">
+        <ThemeToggle />
+      </div>
       <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
+        <div className="mb-5 text-center">
           <span className="mx-auto grid size-12 place-items-center rounded-xl bg-brand-600 text-white">
             <Sprout className="size-6" />
           </span>
@@ -54,7 +58,7 @@ export default function LoginPage() {
         </div>
 
         {dbConfigured === false && <SetupNotice />}
-        <form onSubmit={submit} className="card space-y-4 p-6">
+        <form onSubmit={submit} className="card space-y-3 p-5 sm:p-6">
           <h2 className="text-base font-semibold">{t("auth.title")}</h2>
           {error && <ErrorBanner message={error} />}
           <div>
@@ -71,7 +75,7 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={() => setMode(mode === "in" ? "up" : "in")}
-            className="w-full text-center text-xs text-brand-700 hover:underline"
+            className="w-full text-center text-xs text-brand-700 hover:underline dark:text-brand-400"
           >
             {t(mode === "in" ? "auth.toggleSignUp" : "auth.toggleSignIn")}
           </button>
@@ -83,8 +87,10 @@ export default function LoginPage() {
               key={code}
               onClick={() => setLocale(code)}
               className={cn(
-                "rounded-md px-2.5 py-1 uppercase",
-                locale === code ? "bg-slate-800 text-white" : "text-slate-500",
+                "rounded-md px-2.5 py-1 uppercase transition",
+                locale === code
+                  ? "bg-brand-600 text-white"
+                  : "text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white",
               )}
             >
               {code}

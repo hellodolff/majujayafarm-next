@@ -25,6 +25,13 @@ export function numberLabel(value: unknown, locale = "id-ID"): string {
   );
 }
 
+export function compactNumber(value: unknown, locale = "id-ID"): string {
+  return new Intl.NumberFormat(locale, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(num(value));
+}
+
 export function dateLabel(value: unknown, locale = "id-ID"): string {
   if (!value) return "-";
   const date = new Date(String(value));

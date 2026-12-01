@@ -58,27 +58,28 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform lg:translate-x-0",
+        "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-slate-200 bg-white text-slate-700 shadow-xl transition-transform lg:translate-x-0 lg:shadow-none",
+        "dark:border-slate-800 dark:bg-[#080f1d] dark:text-slate-200",
         open ? "translate-x-0" : "-translate-x-full",
       )}
     >
-      <div className="flex h-16 items-center gap-2 border-b border-slate-100 px-5">
+      <div className="flex h-14 items-center gap-2 border-b border-slate-200 px-4 sm:h-16 sm:px-5 dark:border-slate-800">
         <span className="grid size-9 place-items-center rounded-lg bg-brand-600 text-white">
           <Sprout className="size-5" />
         </span>
-        <div>
-          <p className="text-sm font-bold tracking-tight">MAJUJAYAFARM</p>
-          <p className="text-[10px] uppercase tracking-wider text-slate-400">smart farm system</p>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-bold tracking-tight">MAJUJAYAFARM</p>
+          <p className="truncate text-[10px] uppercase tracking-wider text-slate-500">smart farm system</p>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+      <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
         {groups.map((group) => (
           <div key={group.labelKey}>
-            <p className="mb-2 px-3 text-[10px] font-semibold tracking-widest text-slate-400">
+            <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-widest text-slate-400 dark:text-slate-500">
               {t(group.labelKey)}
             </p>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {group.items.map((item) => {
                 const active = pathname === item.href;
                 const Icon = item.icon;
@@ -88,14 +89,14 @@ export function Sidebar({
                     href={item.href}
                     onClick={onClose}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition",
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition",
                       active
-                        ? "bg-brand-50 font-medium text-brand-700"
-                        : "text-slate-600 hover:bg-slate-50",
+                        ? "bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-400"
+                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white",
                     )}
                   >
                     <Icon className="size-4 shrink-0" />
-                    {t(item.labelKey)}
+                    <span className="truncate">{t(item.labelKey)}</span>
                   </Link>
                 );
               })}
@@ -103,7 +104,7 @@ export function Sidebar({
           </div>
         ))}
       </nav>
-      <p className="border-t border-slate-100 px-5 py-4 text-[10px] text-slate-400">
+      <p className="border-t border-slate-200 px-5 py-3 text-[10px] text-slate-400 dark:border-slate-800 dark:text-slate-600">
         © 2026 Majujaya Farm
       </p>
     </aside>

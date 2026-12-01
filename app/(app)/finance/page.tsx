@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CircleDollarSign, Percent, Scale, TrendingUp, Wallet } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -15,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import { useI18n } from "@/lib/i18n/provider";
+import { useTheme } from "@/lib/theme";
 import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { resourceTabs } from "@/lib/config/resources";
@@ -25,7 +27,7 @@ import { TabBar } from "@/components/ui/tab-bar";
 import { ResourceManager } from "@/components/crud/resource-manager";
 import { MetricsPanel } from "@/components/metrics/metrics-panel";
 import { ErrorBanner, Loading, SetupNotice } from "@/components/ui/states";
-import { currency, errorMessage, monthKey, numberLabel, sum } from "@/lib/utils";
+import { compactNumber, currency, errorMessage, monthKey, numberLabel, sum } from "@/lib/utils";
 import type {
   Batch,
   BatchCost,
@@ -56,6 +58,7 @@ function months(count: number, locale: string) {
 
 export default function FinancePage() {
   const { t, locale } = useI18n();
+  const { theme } = useTheme();
   const configured = useDbStatus();
   const [data, setData] = useState<Data>(empty);
   const [loading, setLoading] = useState(true);
@@ -63,6 +66,16 @@ export default function FinancePage() {
   const [tab, setTab] = useState(resourceTabs.finance[0].key);
   const numberLocale = locale === "id" ? "id-ID" : "en-US";
   const dateLocale = locale === "id" ? "id-ID" : "en-US";
+  const isDark = theme === "dark";
+  const gridStroke = isDark ? "#1e293b" : "#e2e8f0";
+  const axisStroke = isDark ? "#64748b" : "#94a3b8";
+  const tooltipStyle = {
+    backgroundColor: isDark ? "#0f172a" : "#ffffff",
+    border: `1px solid ${isDark ? "#1e293b" : "#e2e8f0"}`,
+    borderRadius: 8,
+    color: isDark ? "#e2e8f0" : "#0f172a",
+    fontSize: 12,
+  };
 
   useEffect(() => {
     if (configured !== true) {
@@ -136,8 +149,8 @@ export default function FinancePage() {
 
   return (
     <>
-      <header className="mb-5">
-        <h1 className="text-xl font-semibold">{t("finance.title")}</h1>
+      <header className="mb-4">
+        <h1 className="text-lg font-semibold sm:text-xl">{t("finance.title")}</h1>
         <p className="text-sm text-slate-500">{t("finance.subtitle")}</p>
       </header>
 
@@ -145,25 +158,61 @@ export default function FinancePage() {
       {loading ? (
         <Loading />
       ) : (
-        <div className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            <StatCard label={t("finance.totalIncome")} value={currency(summary.income, numberLocale)} tone="green" />
-            <StatCard label={t("finance.totalExpense")} value={currency(summary.expense, numberLocale)} tone="amber" />
-            <StatCard label={t("finance.grossProfit")} value={currency(summary.profit, numberLocale)} tone="blue" />
-            <StatCard label={t("finance.margin")} value={`${numberLabel(summary.margin, numberLocale)}%`} tone="violet" />
-            <StatCard label={t("finance.hppPerKg")} value={currency(summary.hppPerKg, numberLocale)} tone="green" />
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5">
+            <StatCard
+              label={t("finance.totalIncome")}
+              value={currency(summary.income, numberLocale)}
+              sub={`${numberLabel(data.incomes.length, numberLocale)} ${t("finance.entries")}`}
+              icon={Wallet}
+              tone="green"
+            />
+            <StatCard
+              label={t("finance.totalExpense")}
+              value={currency(summary.expense, numberLocale)}
+              sub={`${numberLabel(data.expenses.length, numberLocale)} ${t("finance.entries")}`}
+              icon={CircleDollarSign}
+              tone="amber"
+            />
+            <StatCard
+              label={t("finance.grossProfit")}
+              value={currency(summary.profit, numberLocale)}
+              sub={t("finance.netNote")}
+              icon={TrendingUp}
+              tone="blue"
+            />
+            <StatCard
+              label={t("finance.margin")}
+              value={`${numberLabel(summary.margin, numberLocale)}%`}
+              sub={t("finance.fromIncome")}
+              icon={Percent}
+              tone="violet"
+            />
+            <StatCard
+              label={t("finance.hppPerKg")}
+              value={currency(summary.hppPerKg, numberLocale)}
+              sub={`${t("finance.fromHarvest")} ${numberLabel(summary.harvestedKg, numberLocale)} kg`}
+              icon={Scale}
+              tone="green"
+            />
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             <Card title={t("finance.monthlyCashflow")}>
-              <div className="h-64">
+              <div className="h-60 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={cashflow}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="name" fontSize={11} />
-                    <YAxis fontSize={11} />
-                    <Tooltip formatter={(value) => currency(value, numberLocale)} />
-                    <Legend />
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridStroke} />
+                    <XAxis dataKey="name" fontSize={11} stroke={axisStroke} tickLine={false} />
+                    <YAxis
+                      fontSize={11}
+                      stroke={axisStroke}
+                      tickLine={false}
+                      width={48}
+                      tickFormatter={(value) => compactNumber(value, numberLocale)}
+                    />
+                    <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: tooltipStyle.color }} formatter={(value) => currency(value, numberLocale)} />
+                    <Legend wrapperStyle={{ color: axisStroke, fontSize: 11 }} />
                     <Bar dataKey="income" name={t("finance.totalIncome")} fill="#16a34a" radius={[4, 4, 0, 0]} />
                     <Bar dataKey="expense" name={t("finance.totalExpense")} fill="#f59e0b" radius={[4, 4, 0, 0]} />
                   </BarChart>
@@ -173,18 +222,18 @@ export default function FinancePage() {
 
             <Card title={t("finance.costBreakdown")}>
               {breakdown.length === 0 ? (
-                <p className="py-16 text-center text-sm text-slate-400">{t("finance.noData")}</p>
+                <p className="py-10 text-center text-sm text-slate-400">{t("finance.noData")}</p>
               ) : (
-                <div className="h-64">
+                <div className="h-60 sm:h-64">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
-                      <Pie data={breakdown} dataKey="value" nameKey="name" outerRadius={85} label>
+                      <Pie data={breakdown} dataKey="value" nameKey="name" outerRadius={90} stroke="none">
                         {breakdown.map((_, index) => (
                           <Cell key={index} fill={palette[index % palette.length]} />
                         ))}
                       </Pie>
-                      <Tooltip formatter={(value) => currency(value, numberLocale)} />
-                      <Legend />
+                      <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: tooltipStyle.color }} formatter={(value) => currency(value, numberLocale)} />
+                      <Legend wrapperStyle={{ color: axisStroke, fontSize: 11 }} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -198,13 +247,13 @@ export default function FinancePage() {
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <thead className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
                     <tr>
                       <th className="py-2 font-medium">{t("fields.batch")}</th>
                       <th className="py-2 text-right font-medium">{t("common.total")}</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {perBatch.map((row) => (
                       <tr key={row.id}>
                         <td className="py-2.5 font-medium">{row.code}</td>
@@ -217,7 +266,7 @@ export default function FinancePage() {
             )}
           </Card>
 
-          <MetricsPanel />
+          {true && <MetricsPanel />}
 
           <div>
             <TabBar tabs={resourceTabs.finance} active={tab} onChange={setTab} />

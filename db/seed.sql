@@ -112,15 +112,15 @@ begin
 
   insert into public.incomes (user_id, date, category, description, amount, batch_id, partner_id)
   values (uid, current_date - 30, 'sales', 'Harvest batch BTH-2025-014', 67200000, b3, buyer);
-  insert into public.incomes (user_id, date, category, description, amount)
-  values (uid, current_date - 10, 'other', 'Government subsidy', 2500000);
+  insert into public.incomes (user_id, date, category, description, amount, batch_id, partner_id)
+  values (uid, current_date - 10, 'other', 'Government subsidy', 2500000, null, null);
 
   insert into public.expenses (user_id, date, category, description, amount, partner_id)
   values
     (uid, current_date - 20, 'feed', 'Feed purchase', 9500000, sup),
-    (uid, current_date - 12, 'labor', 'Worker wages', 3000000),
-    (uid, current_date - 5, 'medicine', 'Vaccines and medicine', 780000),
-    (uid, current_date - 2, 'other', 'Electricity and utilities', 650000);
+    (uid, current_date - 12, 'labor', 'Worker wages', 3000000, null),
+    (uid, current_date - 5, 'medicine', 'Vaccines and medicine', 780000, null),
+    (uid, current_date - 2, 'other', 'Electricity and utilities', 650000, null);
 
   insert into public.batch_costs (user_id, date, batch_id, category, description, amount)
   values

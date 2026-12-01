@@ -20,6 +20,16 @@ function fail(error: unknown) {
   if (message.startsWith("Unknown table")) {
     return NextResponse.json({ error: message }, { status: 404 });
   }
+  const validationHints = [
+    "melebihi populasi",
+    "Penyesuaian populasi",
+    "Populasi tidak boleh negatif",
+    "Jumlah mutasi harus",
+    "egg_categories_exclusive",
+  ];
+  if (validationHints.some((hint) => message.includes(hint))) {
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
   return NextResponse.json({ error: message }, { status: 500 });
 }
 
