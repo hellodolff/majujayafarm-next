@@ -25,10 +25,7 @@ export function ModulePage({
       </header>
       <TabBar tabs={tabs} active={active} onChange={setActive} />
       {active === "harvest_sales" ? (
-        <div className="space-y-4">
-          <HarvestManager />
-          <ResourceManager resourceKey="harvest_sales" />
-        </div>
+        <HarvestManager />
       ) : (
         active && <ResourceManager resourceKey={active} />
       )}
