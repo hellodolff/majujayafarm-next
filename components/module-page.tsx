@@ -5,7 +5,6 @@ import { useI18n } from "@/lib/i18n/provider";
 import { resourceTabs } from "@/lib/config/resources";
 import { TabBar } from "@/components/ui/tab-bar";
 import { ResourceManager } from "@/components/crud/resource-manager";
-import { HarvestManager } from "@/components/harvest/harvest-manager";
 
 export function ModulePage({
   moduleKey,
@@ -25,7 +24,7 @@ export function ModulePage({
       </header>
       <TabBar tabs={tabs} active={active} onChange={setActive} />
       {active === "harvest_sales" ? (
-        <HarvestManager />
+        <ResourceManager resourceKey="harvests" />
       ) : (
         active && <ResourceManager resourceKey={active} />
       )}

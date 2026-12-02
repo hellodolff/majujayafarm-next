@@ -182,6 +182,28 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
         </Select>
       );
     }
+    if (field.kind === "preview") {
+      const grossWeight = num(form.live_weight_kg ?? "0");
+      const deduction = num(form.potongan_bobot_kg ?? "0");
+      const pricePerKg = num(form.harga_per_kg ?? "0");
+      const netWeight = Math.max(grossWeight - deduction, 0);
+      const netAmount = netWeight * pricePerKg;
+      return (
+        <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 dark:border-brand-500/30 dark:bg-brand-500/10 sm:col-span-2">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-sm text-slate-600 dark:text-slate-300">{t("fields.netWeight")}</span>
+            <span className="text-sm font-semibold text-slate-900 dark:text-white">{numberLabel(netWeight, numberLocale)} kg</span>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-sm text-slate-600 dark:text-slate-300">{t("fields.netAmount")}</span>
+            <span className="text-lg font-bold text-brand-700 dark:text-brand-400">{currency(netAmount, numberLocale)}</span>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+            {t("common.formula")}: (bobot total kotor − potongan bobot) × harga per kg.
+          </p>
+        </div>
+      );
+    }
     if (field.kind === "textarea") {
       return (
         <Textarea
@@ -207,7 +229,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
   async function save() {
     if (configured !== true) return;
     const missing = config.fields.find(
-      (f) => f.required && !String(form[f.key] ?? "").trim(),
+      (f) => f.required && f.kind !== "preview" && !String(form[f.key] ?? "").trim(),
     );
     if (missing) {
       notify(`${t(missing.labelKey)}: ${t("common.failed")}`, "error");
@@ -216,6 +238,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
 
     const payload: Record<string, unknown> = {};
     config.fields.forEach((f) => {
+      if (f.kind === "preview") return;
       const raw = String(form[f.key] ?? "");
       if (f.kind === "number") payload[f.key] = raw === "" ? 0 : num(raw);
       else if (raw === "" && (f.reference || f.kind === "select" || f.kind === "date"))
@@ -417,7 +440,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       >
         <div className="grid gap-3 sm:grid-cols-2">
           {config.fields.map((field) => (
-            <div key={field.key} className={field.kind === "textarea" ? "sm:col-span-2" : ""}>
+            <div key={field.key} className={field.kind === "textarea" || field.kind === "preview" ? "sm:col-span-2" : ""}>
               <Label required={field.required}>{t(field.labelKey)}</Label>
               {fieldValue(field)}
             </div>

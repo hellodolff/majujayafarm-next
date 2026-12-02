@@ -262,8 +262,9 @@
     scenario: "Scenario",
     version: "Version",
     weightBasis: "Weight basis",
-    weightDeduction: "Weight deduction (kg)",
+    weightDeduction: "Weight deduction / kg",
     netWeight: "Net weight (kg)",
+    netWeightAndAmount: "Preview net weight & net revenue",
     transportCost: "Transport cost (information)",
   },
   options: {
@@ -704,6 +705,7 @@ const id: Dictionary = {
     returnsAmount: "Retur",
     deductions: "Potongan",
     netAmount: "Pendapatan bersih",
+    netWeightAndAmount: "Preview bobot bersih & pendapatan bersih",
     account: "Akun",
     direction: "Arah",
     sourceTable: "Tabel sumber",
@@ -716,7 +718,7 @@ const id: Dictionary = {
     scenario: "Skenario",
     version: "Versi",
     weightBasis: "Dasar bobot",
-    weightDeduction: "Potongan bobot (kg)",
+    weightDeduction: "Potongan bobot/kg",
     netWeight: "Bobot bersih (kg)",
     transportCost: "Biaya angkut (informasi)",
   },
@@ -907,5 +909,6 @@ const id: Dictionary = {
 export type Locale = "en" | "id";
 
 export const dictionaries: Record<Locale, Dictionary> = { en, id };
+
 
 

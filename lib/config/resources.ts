@@ -1,4 +1,4 @@
-export type FieldKind = "text" | "number" | "date" | "select" | "textarea";
+export type FieldKind = "text" | "number" | "date" | "select" | "textarea" | "preview";
 
 export interface Field {
   key: string;
@@ -550,22 +550,21 @@ export const resources: Record<string, Resource> = {
       field("buyer_id", "fields.buyer", "select", { reference: ref("partners") }),
       field("potongan_bobot_kg", "fields.weightDeduction", "number"),
       field("harga_per_kg", "fields.pricePerKg", "number", { required: true }),
+      field("net_weight_preview", "fields.netWeightAndAmount", "preview"),
       field("biaya_angkut", "fields.transportCost", "number"),
-      field("carcass_kg", "fields.carcassWeight", "number"),
-      field("grade", "fields.grade"),
-      field("harvest_cost", "fields.harvestCost", "number"),
-      field("product_item_id", "fields.item", "select", { reference: ref("inventory_items") }),
       field("note", "fields.notes", "textarea"),
     ],
     columns: [
-      col("date", "fields.date", "date"),
       col("batch_id", "fields.batch", "status"),
+      col("date", "fields.date", "date"),
       col("birds", "fields.birds", "number"),
       col("live_weight_kg", "fields.liveWeight", "number"),
       col("dasar_bobot", "fields.weightBasis", "status"),
       col("potongan_bobot_kg", "fields.weightDeduction", "number"),
+      col("harga_per_kg", "fields.pricePerKg", "currency"),
       col("net_weight_kg", "fields.netWeight", "number"),
       col("net_amount", "fields.netAmount", "currency"),
+      col("biaya_angkut", "fields.transportCost", "currency"),
     ],
   },
   product_movements: {
