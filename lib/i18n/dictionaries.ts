@@ -51,7 +51,7 @@
     password: "Password",
     setupTitle: "Neon database is not configured",
     setupText:
-      "Run `neon deploy` or `neon env pull` to write DATABASE_URL into .env.local, then restart the dev server.",
+      "On Vercel: set DATABASE_URL (pooled Neon URL) in Project Settings → Environment Variables, then redeploy. Locally: run `neon deploy` or `neon env pull` to write DATABASE_URL into .env.local, then restart the dev server.",
     records: "records",
     optional: "optional",
     unit: "Unit",
@@ -506,7 +506,7 @@ const id: Dictionary = {
     password: "Kata sandi",
     setupTitle: "Database Neon belum dikonfigurasi",
     setupText:
-      "Jalankan `neon deploy` atau `neon env pull` untuk menulis DATABASE_URL ke .env.local, lalu jalankan ulang server.",
+      "Di Vercel: set DATABASE_URL (URL pooled Neon) di Project Settings → Environment Variables, lalu redeploy. Secara lokal: jalankan `neon deploy` atau `neon env pull` untuk menulis DATABASE_URL ke .env.local, lalu jalankan ulang server.",
     records: "data",
     optional: "opsional",
     unit: "Satuan",

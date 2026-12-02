@@ -24,8 +24,11 @@ export function ModulePage({
         <h1 className="text-lg font-semibold sm:text-xl">{t(titleKey)}</h1>
       </header>
       <TabBar tabs={tabs} active={active} onChange={setActive} />
-      {active === "harvests" ? (
-        <HarvestManager />
+      {active === "harvest_sales" ? (
+        <div className="space-y-4">
+          <HarvestManager />
+          <ResourceManager resourceKey="harvest_sales" />
+        </div>
       ) : (
         active && <ResourceManager resourceKey={active} />
       )}

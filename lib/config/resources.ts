@@ -696,7 +696,6 @@ export const resourceTabs: Record<
     { key: "feed_records", labelKey: "sections.feedUsage" },
     { key: "weight_records", labelKey: "sections.weightRecords" },
     { key: "egg_productions", labelKey: "sections.eggProduction" },
-    { key: "harvests", labelKey: "sections.harvests" },
     { key: "weighings", labelKey: "sections.weighing" },
     { key: "feed_consumption", labelKey: "sections.feedConsumption" },
     { key: "death_losses", labelKey: "sections.deathLoss" },

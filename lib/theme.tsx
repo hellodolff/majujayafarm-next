@@ -26,6 +26,10 @@ function applyTheme(theme: Theme) {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
+  // Keep PWA / browser chrome theme-color in sync with the app theme.
+  const meta = document.querySelector('meta[name="theme-color"]') ?? document.head.appendChild(document.createElement("meta"));
+  if (!meta.getAttribute("name")) meta.setAttribute("name", "theme-color");
+  meta.setAttribute("content", theme === "dark" ? "#080f1d" : "#ffffff");
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
