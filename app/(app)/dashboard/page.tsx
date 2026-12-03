@@ -62,10 +62,11 @@ interface Data {
   vaccinations: Row[];
   harvests: Row[];
   sales: Row[];
+  harvestSales: Row[];
 }
 const empty: Data = {
   batches: [], commodities: [], cages: [], incomes: [], expenses: [],
-  inventory: [], feed: [], movements: [], vaccinations: [], harvests: [], sales: [],
+  inventory: [], feed: [], movements: [], vaccinations: [], harvests: [], sales: [], harvestSales: [],
 };
 const palette = ["#22c55e", "#f59e0b", "#0ea5e9", "#8b5cf6", "#f43f5e"];
 
@@ -97,7 +98,7 @@ export default function DashboardPage() {
     setLoading(true);
     void (async () => {
       try {
-        const [batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales] =
+        const [batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales] =
           await Promise.all([
             apiFetch<Batch[]>("/api/data/batches"),
             apiFetch<Commodity[]>("/api/data/commodities"),
@@ -110,8 +111,9 @@ export default function DashboardPage() {
             apiFetch<Row[]>("/api/data/vaccination_schedules"),
             apiFetch<Row[]>("/api/data/harvests"),
             apiFetch<Row[]>("/api/data/sales"),
+            apiFetch<Row[]>("/api/data/harvest_sales"),
           ]);
-        setData({ batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales });
+        setData({ batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales });
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {
@@ -141,7 +143,11 @@ export default function DashboardPage() {
     const monthHarvests = data.harvests.filter((r) => monthKey(String(r.date ?? "")) === currentMonth);
     const income =
       sum(data.incomes.filter((r) => monthKey(r.date) === currentMonth), (r) => r.amount) +
-      sum(data.sales.filter((r) => monthKey(String(r.date ?? "")) === currentMonth), (r) => num(r.net_amount));
+      sum(data.sales.filter((r) => monthKey(String(r.date ?? "")) === currentMonth), (r) => num(r.net_amount)) +
+      sum(
+        data.harvestSales.filter((r) => monthKey(String(r.date ?? "")) === currentMonth),
+        (r) => num(r.quantity) * num(r.price_per_kg),
+      );
     const expense =
       sum(data.expenses.filter((r) => monthKey(r.date) === currentMonth), (r) => r.amount) +
       sum(monthHarvests, (r) => num(r.harvest_cost) + num(r.biaya_angkut));
@@ -203,13 +209,17 @@ export default function DashboardPage() {
           name: month.label,
           pemasukan:
             sum(data.incomes.filter((r) => monthKey(r.date) === month.key), (r) => r.amount) +
-            sum(data.sales.filter((r) => monthKey(String(r.date ?? "")) === month.key), (r) => num(r.net_amount)),
+            sum(data.sales.filter((r) => monthKey(String(r.date ?? "")) === month.key), (r) => num(r.net_amount)) +
+            sum(
+              data.harvestSales.filter((r) => monthKey(String(r.date ?? "")) === month.key),
+              (r) => num(r.quantity) * num(r.price_per_kg),
+            ),
           pengeluaran:
             sum(data.expenses.filter((r) => monthKey(r.date) === month.key), (r) => r.amount) +
             sum(harvests, (r) => num(r.harvest_cost) + num(r.biaya_angkut)),
         };
       }),
-    [monthList, data.incomes, data.expenses, data.sales, data.harvests],
+    [monthList, data.incomes, data.expenses, data.sales, data.harvests, data.harvestSales],
   );
 
   const donut = data.commodities

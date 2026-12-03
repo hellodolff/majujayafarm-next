@@ -80,7 +80,6 @@ export const resources: Record<string, Resource> = {
       field("commodity_id", "fields.commodity", "select", { reference: ref("commodities") }),
       field("cage_id", "fields.cage", "select", { reference: ref("cages") }),
       field("initial_population", "fields.initialPopulation", "number", { required: true }),
-      field("current_population", "fields.currentPopulation", "number", { required: true }),
       field("start_date", "fields.startDate", "date", { required: true }),
       field("status", "fields.status", "select", { options: options("active", "harvested") }),
       field("supplier_id", "fields.supplier", "select", { reference: ref("partners") }),

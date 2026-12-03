@@ -49,9 +49,13 @@ lib/
   i18n/dictionaries.ts
 db/migrations/0001_init.sql        base schema, auth, RLS, stock trigger
 db/migrations/0002_poultry_logic.sql ledgers, benchmarks, audit, validation
+db/migrations/0003_harvest_pricing.sql harvest price, net weight/amount
+db/migrations/0004_harvest_integration.sql harvest -> population + sale
+db/migrations/0005_harvest_sync.sql full insert/update/delete sync + opening ledger
 db/seed.sql, db/seed-poultry.sql
 tests/metrics.test.ts          21 unit tests for the documented scenarios
-scripts/run-sql.mjs
+scripts/run-sql.mjs            run one SQL file
+scripts/migrate.mjs            migration runner (safe on existing databases)
 neon.ts, proxy.ts
 ```
 
@@ -65,7 +69,8 @@ neon init -y --org-id org-silent-cloud-17943716 \
 neon deploy                 # writes DATABASE_URL into .env.local
 npm install
 npm test                    # 21 formula tests
-npm run db:migrate          # applies both migrations
+npm run db:migrate          # applies every pending migration, including existing databases
+npm run db:sync             # re-apply only 0005 (harvest/population/finance sync)
 npm run dev
 ```
 
