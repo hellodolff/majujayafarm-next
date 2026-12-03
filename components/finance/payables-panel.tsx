@@ -24,7 +24,13 @@ type Wallet = { id: string; name: string };
 const toneFor = (state: string) =>
   state === "paid" ? "green" : state === "partial" ? "amber" : state === "overdue" ? "red" : "slate";
 
-export function PayablesPanel() {
+export function PayablesPanel({
+  refreshKey = 0,
+  onMutate,
+}: {
+  refreshKey?: number;
+  onMutate?: () => void | Promise<void>;
+}) {
   const configured = useDbStatus();
   const { t, locale } = useI18n();
   const numberLocale = locale === "id" ? "id-ID" : "en-US";
@@ -63,7 +69,7 @@ export function PayablesPanel() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refreshKey]);
 
   const summary = purchases.reduce<{ total: number; overdue: number; dueSoon: number }>(
     (acc, row) => {
@@ -203,7 +209,10 @@ export function PayablesPanel() {
         purchase={payable}
         wallets={wallets}
         onClose={() => setPayable(null)}
-        onSaved={load}
+        onSaved={async () => {
+          await load();
+          await onMutate?.();
+        }}
       />
     </Card>
   );

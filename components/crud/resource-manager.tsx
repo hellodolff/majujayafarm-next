@@ -67,12 +67,21 @@ const referenceTable: Record<string, string> = {
 
 const refKey = (table: string, labelColumn: string) => `${table}:${labelColumn}`;
 
+function isSystemRow(table: string, row: Row) {
+  return (
+    (table === "expenses" || table === "financial_transactions") &&
+    !!row.source_table
+  );
+}
+
 export function ResourceManager({
   resourceKey,
   extraRowActions,
+  onMutate,
 }: {
   resourceKey: string;
   extraRowActions?: (row: Row, reload: () => Promise<void>) => ReactNode;
+  onMutate?: () => void | Promise<void>;
 }) {
   const config = resources[resourceKey];
   if (!config) throw new Error(`Unknown resource: ${resourceKey}`);
@@ -154,6 +163,24 @@ export function ResourceManager({
   }, [configured, config]);
 
   useEffect(() => setPage(0), [query, resourceKey]);
+
+  useEffect(() => {
+    if (!formOpen || editing) return;
+    const walletKey = refKey("wallets", "name");
+    const walletOptions = optionsByRef[walletKey] ?? [];
+    if (walletOptions.length === 0) return;
+    setForm((current) => {
+      let changed = false;
+      const next = { ...current };
+      for (const field of config.fields) {
+        if (field.reference?.table !== "wallets") continue;
+        if (String(next[field.key] ?? "").trim()) continue;
+        next[field.key] = walletOptions[0].value;
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+  }, [formOpen, editing, optionsByRef, config.fields]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -367,6 +394,7 @@ export function ResourceManager({
     notify(t(editing ? "common.updated" : "common.created"));
     setFormOpen(false);
     await load();
+    await onMutate?.();
   }
 
   async function remove(row: Row) {
@@ -378,6 +406,7 @@ export function ResourceManager({
       });
       notify(t("common.deleted"));
       await load();
+      await onMutate?.();
     } catch (cause) {
       notify(errorMessage(cause), "error");
     }
@@ -508,15 +537,19 @@ export function ResourceManager({
                   ))}
                   {!config.readOnly && (
                     <td className="sticky right-0 z-10 whitespace-nowrap border-l border-slate-200 bg-white px-3 py-2.5 text-right group-hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:bg-slate-800/40">
-                      <div className="inline-flex gap-1">
-                        {extraRowActions?.(row, load)}
-                        <Button variant="ghost" size="sm" onClick={() => openForm(row)} aria-label={t("common.edit")}>
-                          <Pencil className="size-4" />
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => void remove(row)} aria-label={t("common.delete")}>
-                          <Trash2 className="size-4 text-red-500" />
-                        </Button>
-                      </div>
+                      {isSystemRow(config.table, row) ? (
+                        <Badge tone="slate">{t("common.auto")}</Badge>
+                      ) : (
+                        <div className="inline-flex gap-1">
+                          {extraRowActions?.(row, load)}
+                          <Button variant="ghost" size="sm" onClick={() => openForm(row)} aria-label={t("common.edit")}>
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => void remove(row)} aria-label={t("common.delete")}>
+                            <Trash2 className="size-4 text-red-500" />
+                          </Button>
+                        </div>
+                      )}
                     </td>
                   )}
                 </tr>

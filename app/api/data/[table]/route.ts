@@ -120,16 +120,32 @@ export async function PATCH(request: Request, context: Context) {
       return NextResponse.json({ error: "No valid fields provided" }, { status: 400 });
     }
 
+    const protectedTables = new Set(["expenses", "financial_transactions"]);
     const sets = entries.map(([key], index) => `${key} = $${index + 1}`).join(", ");
     const values = [...entries.map(([, value]) => value), id, user.id];
     const rows = await withUser(user.id, async (client) => {
+      const guard = protectedTables.has(table) ? " and source_table is null" : "";
       const result = await client.query(
-        `update public.${table} set ${sets} where id = $${entries.length + 1} and user_id = $${entries.length + 2} returning *`,
+        `update public.${table} set ${sets} where id = $${entries.length + 1} and user_id = $${entries.length + 2}${guard} returning *`,
         values,
       );
       return result.rows;
     }, reason);
     if (!rows.length) {
+      if (protectedTables.has(table)) {
+        const existing = await withUser(user.id, async (client) =>
+          client.query(
+            `select source_table from public.${table} where id = $1 and user_id = $2`,
+            [id, user.id],
+          ),
+        );
+        if (existing.rows[0]?.source_table) {
+          return NextResponse.json(
+            { error: "System-generated rows cannot be edited" },
+            { status: 400 },
+          );
+        }
+      }
       return NextResponse.json({ error: "Record not found" }, { status: 404 });
     }
     return NextResponse.json(rows[0]);
@@ -148,14 +164,30 @@ export async function DELETE(request: Request, context: Context) {
     const id = body.id ?? new URL(request.url).searchParams.get("id");
     if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
+    const protectedTables = new Set(["expenses", "financial_transactions"]);
     const rowCount = await withUser(user.id, async (client) => {
+      const guard = protectedTables.has(table) ? " and source_table is null" : "";
       const result = await client.query(
-        `delete from public.${table} where id = $1 and user_id = $2`,
+        `delete from public.${table} where id = $1 and user_id = $2${guard}`,
         [id, user.id],
       );
       return result.rowCount;
     }, reason);
     if (!rowCount) {
+      if (protectedTables.has(table)) {
+        const existing = await withUser(user.id, async (client) =>
+          client.query(
+            `select source_table from public.${table} where id = $1 and user_id = $2`,
+            [id, user.id],
+          ),
+        );
+        if (existing.rows[0]?.source_table) {
+          return NextResponse.json(
+            { error: "System-generated rows cannot be deleted" },
+            { status: 400 },
+          );
+        }
+      }
       return NextResponse.json({ error: "Record not found" }, { status: 404 });
     }
     return NextResponse.json({ ok: true });

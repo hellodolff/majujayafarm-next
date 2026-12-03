@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleDollarSign, Percent, Scale, TrendingUp, Wallet } from "lucide-react";
 import {
   Bar,
@@ -74,6 +74,7 @@ export default function FinancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState(resourceTabs.finance[0].key);
+  const [refreshKey, setRefreshKey] = useState(0);
   const numberLocale = locale === "id" ? "id-ID" : "en-US";
   const dateLocale = locale === "id" ? "id-ID" : "en-US";
   const isDark = theme === "dark";
@@ -87,34 +88,43 @@ export default function FinancePage() {
     fontSize: 12,
   };
 
+  const loadData = useCallback(async (silent = false) => {
+    if (configured !== true) return;
+    if (!silent) setLoading(true);
+    try {
+      const [incomes, expenses, costs, harvestSales, sales, harvests, batches, wallets, transactions, feedPurchases] = await Promise.all([
+        apiFetch<Income[]>("/api/data/incomes"),
+        apiFetch<Expense[]>("/api/data/expenses"),
+        apiFetch<BatchCost[]>("/api/data/batch_costs"),
+        apiFetch<HarvestSale[]>("/api/data/harvest_sales"),
+        apiFetch<Row[]>("/api/data/sales"),
+        apiFetch<Row[]>("/api/data/harvests"),
+        apiFetch<Batch[]>("/api/data/batches"),
+        apiFetch<Row[]>("/api/data/wallets"),
+        apiFetch<Row[]>("/api/data/financial_transactions"),
+        apiFetch<Row[]>("/api/data/feed_purchases"),
+      ]);
+      setData({ incomes, expenses, costs, harvestSales, sales, harvests, batches, wallets, transactions, feedPurchases });
+      setError(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, [configured]);
+
   useEffect(() => {
     if (configured !== true) {
       setLoading(false);
       return;
     }
-    setLoading(true);
-    void (async () => {
-      try {
-        const [incomes, expenses, costs, harvestSales, sales, harvests, batches, wallets, transactions, feedPurchases] = await Promise.all([
-          apiFetch<Income[]>("/api/data/incomes"),
-          apiFetch<Expense[]>("/api/data/expenses"),
-          apiFetch<BatchCost[]>("/api/data/batch_costs"),
-          apiFetch<HarvestSale[]>("/api/data/harvest_sales"),
-          apiFetch<Row[]>("/api/data/sales"),
-          apiFetch<Row[]>("/api/data/harvests"),
-          apiFetch<Batch[]>("/api/data/batches"),
-          apiFetch<Row[]>("/api/data/wallets"),
-          apiFetch<Row[]>("/api/data/financial_transactions"),
-          apiFetch<Row[]>("/api/data/feed_purchases"),
-        ]);
-        setData({ incomes, expenses, costs, harvestSales, sales, harvests, batches, wallets, transactions, feedPurchases });
-      } catch (cause) {
-        setError(errorMessage(cause));
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [configured]);
+    void loadData();
+  }, [configured, loadData]);
+
+  const handleMutate = useCallback(async () => {
+    await loadData(true);
+    setRefreshKey((value) => value + 1);
+  }, [loadData]);
 
   const summary = useMemo(() => {
     const harvestSalesRevenue = data.harvestSales.reduce((total, row) => total + num(row.quantity) * num(row.price_per_kg), 0);
@@ -316,7 +326,7 @@ export default function FinancePage() {
               </div>
             </Card>
 
-            <PayablesPanel />
+            <PayablesPanel refreshKey={refreshKey} onMutate={handleMutate} />
           </div>
 
           <Card title={t("finance.cashflow")}>
@@ -439,7 +449,7 @@ export default function FinancePage() {
 
           <div>
             <TabBar tabs={resourceTabs.finance} active={tab} onChange={setTab} />
-            <ResourceManager resourceKey={tab} />
+            <ResourceManager resourceKey={tab} onMutate={handleMutate} />
           </div>
         </div>
       )}
