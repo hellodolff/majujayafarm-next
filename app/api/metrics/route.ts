@@ -49,11 +49,12 @@ export async function GET(request: Request) {
       const eggs = await query("egg_productions");
       const harvests = await query("harvests");
       const sales = await query("sales");
+      const harvestSales = await query("harvest_sales");
       const batchCosts = await query("batch_costs");
       const allocations = await query("cost_allocations");
       const expenses = await query("expenses");
 
-      return { movements, batches, weights, feeds, eggs, harvests, sales, batchCosts, allocations, expenses };
+      return { movements, batches, weights, feeds, eggs, harvests, sales, harvestSales, batchCosts, allocations, expenses };
     });
 
     const movements: M.Movement[] = raw.movements.map((row) => ({
@@ -126,7 +127,9 @@ export async function GET(request: Request) {
       "live_weight_kg",
     );
     const netHarvestKg = sumBy(raw.harvests, "net_weight_kg");
-    const revenue = sumBy(raw.sales, "net_amount");
+    const revenue =
+      sumBy(raw.sales, "net_amount") +
+      raw.harvestSales.reduce((total, row) => total + num(row.quantity) * num(row.price_per_kg), 0);
 
     const healthCategories = ["medicine", "vaccine", "vitamin"];
     const costs: M.ProductionCosts = {
@@ -139,7 +142,7 @@ export async function GET(request: Request) {
       labor: sumBy(raw.expenses.filter((row) => row.category === "labor"), "amount"),
       litterSanitation: 0,
       utilities: sumBy(raw.expenses.filter((row) => row.category === "other"), "amount"),
-      harvestPackaging: sumBy(raw.harvests, "harvest_cost"),
+      harvestPackaging: sumBy(raw.harvests, "harvest_cost") + sumBy(raw.harvests, "biaya_angkut"),
       overheadAllocated: sumBy(raw.allocations, "amount"),
       depreciation: 0,
       other: sumBy(raw.batchCosts, "amount"),
@@ -164,7 +167,8 @@ export async function GET(request: Request) {
           )
         : 0;
 
-    const outputKg = netHarvestKg || liveWeightKg || eggMass;
+    const harvestSalesKg = sumBy(raw.harvestSales, "quantity");
+    const outputKg = netHarvestKg + harvestSalesKg || liveWeightKg || eggMass;
     const hppKg = M.hppPerUnit(totalCost, outputKg);
     const hppBird = M.hppPerUnit(totalCost, harvestBirds);
     const hppEgg = M.hppPerUnit(totalCost, goodEggs);

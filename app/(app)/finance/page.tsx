@@ -27,7 +27,7 @@ import { TabBar } from "@/components/ui/tab-bar";
 import { ResourceManager } from "@/components/crud/resource-manager";
 import { MetricsPanel } from "@/components/metrics/metrics-panel";
 import { ErrorBanner, Loading, SetupNotice } from "@/components/ui/states";
-import { compactNumber, currency, errorMessage, monthKey, numberLabel, sum } from "@/lib/utils";
+import { compactNumber, currency, errorMessage, monthKey, num, numberLabel, sum } from "@/lib/utils";
 import type {
   Batch,
   BatchCost,
@@ -36,15 +36,19 @@ import type {
   Income,
 } from "@/lib/types/database";
 
+type Row = Record<string, unknown>;
+
 interface Data {
   incomes: Income[];
   expenses: Expense[];
   costs: BatchCost[];
-  sales: HarvestSale[];
+  harvestSales: HarvestSale[];
+  sales: Row[];
+  harvests: Row[];
   batches: Batch[];
 }
 
-const empty: Data = { incomes: [], expenses: [], costs: [], sales: [], batches: [] };
+const empty: Data = { incomes: [], expenses: [], costs: [], harvestSales: [], sales: [], harvests: [], batches: [] };
 const palette = ["#16a34a", "#f59e0b", "#0ea5e9", "#8b5cf6", "#f43f5e", "#64748b"];
 
 function months(count: number, locale: string) {
@@ -85,14 +89,16 @@ export default function FinancePage() {
     setLoading(true);
     void (async () => {
       try {
-        const [incomes, expenses, costs, sales, batches] = await Promise.all([
+        const [incomes, expenses, costs, harvestSales, sales, harvests, batches] = await Promise.all([
           apiFetch<Income[]>("/api/data/incomes"),
           apiFetch<Expense[]>("/api/data/expenses"),
           apiFetch<BatchCost[]>("/api/data/batch_costs"),
           apiFetch<HarvestSale[]>("/api/data/harvest_sales"),
+          apiFetch<Row[]>("/api/data/sales"),
+          apiFetch<Row[]>("/api/data/harvests"),
           apiFetch<Batch[]>("/api/data/batches"),
         ]);
-        setData({ incomes, expenses, costs, sales, batches });
+        setData({ incomes, expenses, costs, harvestSales, sales, harvests, batches });
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {
@@ -102,25 +108,46 @@ export default function FinancePage() {
   }, [configured]);
 
   const summary = useMemo(() => {
-    const income = sum(data.incomes, (row) => row.amount);
-    const expense = sum(data.expenses, (row) => row.amount);
-    const harvestedKg = sum(data.sales, (row) => row.quantity);
+    const harvestSalesRevenue = data.harvestSales.reduce((total, row) => total + num(row.quantity) * num(row.price_per_kg), 0);
+    const salesRevenue = data.sales.reduce((total, row) => total + num(row.net_amount), 0);
+    const income = sum(data.incomes, (row) => row.amount) + harvestSalesRevenue + salesRevenue;
+    const harvestedKg =
+      sum(data.harvestSales, (row) => row.quantity) +
+      data.sales.reduce((total, row) => total + num(row.quantity), 0);
     const batchCost = sum(data.costs, (row) => row.amount);
+    const harvestCost = data.harvests.reduce((total, row) => total + num(row.harvest_cost) + num(row.biaya_angkut), 0);
+    const expense = sum(data.expenses, (row) => row.amount) + batchCost + harvestCost;
     return {
       income,
       expense,
       profit: income - expense,
       margin: income > 0 ? ((income - expense) / income) * 100 : 0,
       harvestedKg,
-      hppPerKg: hpp(batchCost, harvestedKg),
+      hppPerKg: hpp(expense, harvestedKg),
+      salesRevenue,
+      harvestSalesRevenue,
+      incomeCount: data.incomes.length + data.sales.length + data.harvestSales.length,
+      expenseCount: data.expenses.length + data.costs.length + data.harvests.filter((row) => num(row.biaya_angkut) + num(row.harvest_cost) > 0).length,
     };
   }, [data]);
 
-  const cashflow = months(6, dateLocale).map((month) => ({
-    name: month.label,
-    income: sum(data.incomes.filter((r) => monthKey(r.date) === month.key), (r) => r.amount),
-    expense: sum(data.expenses.filter((r) => monthKey(r.date) === month.key), (r) => r.amount),
-  }));
+  const cashflow = months(6, dateLocale).map((month) => {
+    const harvestSales = data.harvestSales.filter((r) => monthKey(r.date) === month.key);
+    const sales = data.sales.filter((r) => monthKey(String(r.date ?? "")) === month.key);
+    const harvests = data.harvests.filter((r) => monthKey(String(r.date ?? "")) === month.key);
+    const batchCosts = data.costs.filter((r) => monthKey(r.date) === month.key);
+    return {
+      name: month.label,
+      income:
+        sum(data.incomes.filter((r) => monthKey(r.date) === month.key), (r) => r.amount) +
+        harvestSales.reduce((total, row) => total + num(row.quantity) * num(row.price_per_kg), 0) +
+        sales.reduce((total, row) => total + num(row.net_amount), 0),
+      expense:
+        sum(data.expenses.filter((r) => monthKey(r.date) === month.key), (r) => r.amount) +
+        sum(batchCosts, (row) => row.amount) +
+        harvests.reduce((total, row) => total + num(row.harvest_cost) + num(row.biaya_angkut), 0),
+    };
+  });
 
   const breakdown = Object.entries(
     data.expenses.reduce<Record<string, number>>((acc, row) => {
@@ -133,9 +160,15 @@ export default function FinancePage() {
   }));
 
   const perBatch = Object.entries(
-    data.costs.reduce<Record<string, number>>((acc, row) => {
+    [
+      ...data.costs.map((row) => ({ batch_id: row.batch_id, amount: num(row.amount) })),
+      ...data.harvests.map((row) => ({
+        batch_id: row.batch_id as string | null,
+        amount: num(row.harvest_cost) + num(row.biaya_angkut),
+      })),
+    ].reduce<Record<string, number>>((acc, row) => {
       const key = row.batch_id ?? "unknown";
-      acc[key] = (acc[key] ?? 0) + Number(row.amount);
+      acc[key] = (acc[key] ?? 0) + num(row.amount);
       return acc;
     }, {}),
   ).map(([id, amount]) => ({
@@ -163,14 +196,14 @@ export default function FinancePage() {
             <StatCard
               label={t("finance.totalIncome")}
               value={currency(summary.income, numberLocale)}
-              sub={`${numberLabel(data.incomes.length, numberLocale)} ${t("finance.entries")}`}
+              sub={`${numberLabel(summary.incomeCount, numberLocale)} ${t("finance.entries")}`}
               icon={Wallet}
               tone="green"
             />
             <StatCard
               label={t("finance.totalExpense")}
               value={currency(summary.expense, numberLocale)}
-              sub={`${numberLabel(data.expenses.length, numberLocale)} ${t("finance.entries")}`}
+              sub={`${numberLabel(summary.expenseCount, numberLocale)} ${t("finance.entries")}`}
               icon={CircleDollarSign}
               tone="amber"
             />

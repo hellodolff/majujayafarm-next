@@ -24,7 +24,7 @@ import {
 } from "@/lib/utils";
 
 type Row = Record<string, unknown>;
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; role?: string };
 
 const PAGE_SIZE = 10;
 
@@ -105,6 +105,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
             items.map((item) => ({
               value: String(item.id ?? ""),
               label: String(item[spec.labelColumn] ?? ""),
+              role: typeof item.type === "string" ? item.type : undefined,
             })),
           ] as const;
         } catch {
@@ -174,11 +175,13 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
           }
         >
           <option value="">-</option>
-          {(optionsByRef[key] ?? []).map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
+          {(optionsByRef[key] ?? [])
+            .filter((option) => field.key !== "buyer_id" || option.role === "buyer" || option.role === "both")
+            .map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
         </Select>
       );
     }

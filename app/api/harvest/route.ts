@@ -43,14 +43,7 @@ export async function POST(request: Request) {
           ],
         );
 
-        // One harvest reduces the batch population exactly once.
-        await client.query(
-          `insert into public.population_movements
-             (user_id, batch_id, date, type, quantity, reason)
-           values ($1,$2,$3,'harvest',$4,$5)`,
-          [user.id, batchId, date, birds, `Harvest ${result.rows[0].id}`],
-        );
-
+        // harvest_to_sale() reduces population once, records sales once, adds product stock once.
         return result.rows[0];
       },
       typeof body.reason === "string" ? body.reason : undefined,
