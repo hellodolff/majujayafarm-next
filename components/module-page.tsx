@@ -5,6 +5,8 @@ import { useI18n } from "@/lib/i18n/provider";
 import { resourceTabs } from "@/lib/config/resources";
 import { TabBar } from "@/components/ui/tab-bar";
 import { ResourceManager } from "@/components/crud/resource-manager";
+import { FeedStockOverview } from "@/components/feed/feed-stock-overview";
+import { FeedPurchaseManager } from "@/components/feed/feed-purchase-manager";
 
 export function ModulePage({
   moduleKey,
@@ -25,6 +27,10 @@ export function ModulePage({
       <TabBar tabs={tabs} active={active} onChange={setActive} />
       {active === "harvest_sales" ? (
         <ResourceManager resourceKey="harvests" />
+      ) : active === "feed_stock" ? (
+        <FeedStockOverview />
+      ) : active === "feed_purchases" ? (
+        <FeedPurchaseManager />
       ) : (
         active && <ResourceManager resourceKey={active} />
       )}

@@ -26,6 +26,10 @@ function fail(error: unknown) {
     "Populasi tidak boleh negatif",
     "Jumlah mutasi harus",
     "egg_categories_exclusive",
+    "Pembayaran",
+    "pembayaran",
+    "Pembelian pakan",
+    "pembelian pakan",
   ];
   if (validationHints.some((hint) => message.includes(hint))) {
     return NextResponse.json({ error: message }, { status: 400 });

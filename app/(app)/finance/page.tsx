@@ -21,13 +21,16 @@ import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { resourceTabs } from "@/lib/config/resources";
 import { hpp } from "@/lib/finance";
+import { remainingAmount } from "@/lib/feed";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
+import { Badge } from "@/components/ui/badge";
 import { TabBar } from "@/components/ui/tab-bar";
 import { ResourceManager } from "@/components/crud/resource-manager";
 import { MetricsPanel } from "@/components/metrics/metrics-panel";
+import { PayablesPanel } from "@/components/finance/payables-panel";
 import { ErrorBanner, Loading, SetupNotice } from "@/components/ui/states";
-import { compactNumber, currency, errorMessage, monthKey, num, numberLabel, sum } from "@/lib/utils";
+import { compactNumber, currency, dateLabel, errorMessage, monthKey, num, numberLabel, sum } from "@/lib/utils";
 import type {
   Batch,
   BatchCost,
@@ -46,9 +49,12 @@ interface Data {
   sales: Row[];
   harvests: Row[];
   batches: Batch[];
+  wallets: Row[];
+  transactions: Row[];
+  feedPurchases: Row[];
 }
 
-const empty: Data = { incomes: [], expenses: [], costs: [], harvestSales: [], sales: [], harvests: [], batches: [] };
+const empty: Data = { incomes: [], expenses: [], costs: [], harvestSales: [], sales: [], harvests: [], batches: [], wallets: [], transactions: [], feedPurchases: [] };
 const palette = ["#16a34a", "#f59e0b", "#0ea5e9", "#8b5cf6", "#f43f5e", "#64748b"];
 
 function months(count: number, locale: string) {
@@ -89,7 +95,7 @@ export default function FinancePage() {
     setLoading(true);
     void (async () => {
       try {
-        const [incomes, expenses, costs, harvestSales, sales, harvests, batches] = await Promise.all([
+        const [incomes, expenses, costs, harvestSales, sales, harvests, batches, wallets, transactions, feedPurchases] = await Promise.all([
           apiFetch<Income[]>("/api/data/incomes"),
           apiFetch<Expense[]>("/api/data/expenses"),
           apiFetch<BatchCost[]>("/api/data/batch_costs"),
@@ -97,8 +103,11 @@ export default function FinancePage() {
           apiFetch<Row[]>("/api/data/sales"),
           apiFetch<Row[]>("/api/data/harvests"),
           apiFetch<Batch[]>("/api/data/batches"),
+          apiFetch<Row[]>("/api/data/wallets"),
+          apiFetch<Row[]>("/api/data/financial_transactions"),
+          apiFetch<Row[]>("/api/data/feed_purchases"),
         ]);
-        setData({ incomes, expenses, costs, harvestSales, sales, harvests, batches });
+        setData({ incomes, expenses, costs, harvestSales, sales, harvests, batches, wallets, transactions, feedPurchases });
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {
@@ -159,19 +168,52 @@ export default function FinancePage() {
     value: amount,
   }));
 
-  const perBatch = Object.entries(
-    [
-      ...data.costs.map((row) => ({ batch_id: row.batch_id, amount: num(row.amount) })),
-      ...data.harvests.map((row) => ({
-        batch_id: row.batch_id as string | null,
-        amount: num(row.harvest_cost) + num(row.biaya_angkut),
-      })),
-    ].reduce<Record<string, number>>((acc, row) => {
-      const key = row.batch_id ?? "unknown";
-      acc[key] = (acc[key] ?? 0) + num(row.amount);
-      return acc;
-    }, {}),
-  ).map(([id, amount]) => ({
+  const walletBalances = data.wallets.map((wallet) => {
+    const balance = data.transactions
+      .filter((row) => row.wallet_id === wallet.id)
+      .reduce(
+        (total, row) =>
+          total + (row.direction === "in" ? num(row.amount) : -num(row.amount)),
+        num(wallet.opening_balance),
+      );
+    return {
+      id: String(wallet.id),
+      name: String(wallet.name ?? ""),
+      type: String(wallet.type ?? ""),
+      balance,
+    };
+  });
+  const totalWalletBalance = walletBalances.reduce(
+    (total, wallet) => total + wallet.balance,
+    0,
+  );
+  const totalPayable = data.feedPurchases
+    .filter((row) => String(row.payment_term) === "tempo")
+    .reduce((total, row) => total + remainingAmount(row.total, row.paid_amount), 0);
+
+  const recentLedger = useMemo(
+    () =>
+      [...data.transactions]
+        .sort((a, b) => {
+          const byDate = String(b.date ?? "").localeCompare(String(a.date ?? ""));
+          if (byDate !== 0) return byDate;
+          return String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
+        })
+        .slice(0, 8),
+    [data.transactions],
+  );
+
+  const perBatch = Object.entries([
+    ...data.costs.map((row) => ({ batch_id: row.batch_id, amount: num(row.amount) })),
+    ...data.harvests.map((row) => ({
+      batch_id: row.batch_id as string | null,
+      amount: num(row.harvest_cost) + num(row.biaya_angkut),
+    })),
+  ].reduce<Record<string, number>>((acc, row) => {
+    const key = row.batch_id ?? "unknown";
+    acc[key] = (acc[key] ?? 0) + num(row.amount);
+    return acc;
+  }, {})).map(([id, amount]) => ({
     id,
     code: data.batches.find((batch) => batch.id === id)?.code ?? "-",
     amount,
@@ -229,6 +271,100 @@ export default function FinancePage() {
               tone="green"
             />
           </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card
+              title={t("finance.wallets")}
+              action={
+                <span className="text-sm font-semibold text-brand-700 dark:text-brand-400">
+                  {currency(totalWalletBalance, numberLocale)}
+                </span>
+              }
+            >
+              {walletBalances.length === 0 ? (
+                <p className="py-6 text-center text-sm text-slate-400">
+                  {t("finance.noWallets")}
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {walletBalances.map((wallet) => (
+                    <div
+                      key={String(wallet.id)}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-800"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 text-sm">
+                        <Wallet className="size-4 shrink-0 text-brand-600 dark:text-brand-400" />
+                        <span className="truncate text-slate-700 dark:text-slate-200">
+                          {String(wallet.name ?? "")}
+                        </span>
+                        <Badge tone="slate">{t(`options.${String(wallet.type ?? "")}`)}</Badge>
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold text-slate-900 dark:text-white">
+                        {currency(wallet.balance, numberLocale)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
+                <span className="text-slate-500 dark:text-slate-400">
+                  {t("finance.totalPayable")}
+                </span>
+                <span className="font-semibold text-amber-700 dark:text-amber-400">
+                  {currency(totalPayable, numberLocale)}
+                </span>
+              </div>
+            </Card>
+
+            <PayablesPanel />
+          </div>
+
+          <Card title={t("finance.cashflow")}>
+            {recentLedger.length === 0 ? (
+              <p className="py-6 text-center text-sm text-slate-400">{t("finance.noData")}</p>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {recentLedger.map((row) => {
+                  const isIn = row.direction === "in";
+                  const wallet = data.wallets.find((item) => item.id === row.wallet_id);
+                  return (
+                    <div
+                      key={String(row.id)}
+                      className="flex items-center justify-between gap-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm text-slate-800 dark:text-slate-100">
+                          {String(row.description ?? "-")}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {dateLabel(row.date, locale)}
+                          {wallet?.name ? ` · ${String(wallet.name)}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Badge tone={isIn ? "green" : "amber"}>
+                          {t(`options.${isIn ? "in" : "out"}`)}
+                        </Badge>
+                        <span
+                          className={
+                            isIn
+                              ? "text-sm font-semibold text-brand-700 dark:text-brand-400"
+                              : "text-sm font-semibold text-amber-700 dark:text-amber-400"
+                          }
+                        >
+                          {isIn ? "+" : "−"}
+                          {currency(row.amount, numberLocale)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
+              {t("finance.accrualNote")}
+            </p>
+          </Card>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Card title={t("finance.monthlyCashflow")}>

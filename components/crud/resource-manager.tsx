@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { useI18n } from "@/lib/i18n/provider";
 import { useToast } from "@/lib/i18n/toast-provider";
 import { resources, type Column, type Field } from "@/lib/config/resources";
+import { paymentState, remainingAmount, type PaymentState } from "@/lib/feed";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
@@ -51,6 +52,9 @@ function rowAgeDays(row: Row) {
   return Number.isFinite(days) ? Math.max(0, days) : null;
 }
 
+const paymentTone = (state: PaymentState) =>
+  state === "paid" ? "green" : state === "partial" ? "amber" : state === "overdue" ? "red" : "slate";
+
 const referenceTable: Record<string, string> = {
   commodity_id: "commodities",
   cage_id: "cages",
@@ -63,7 +67,13 @@ const referenceTable: Record<string, string> = {
 
 const refKey = (table: string, labelColumn: string) => `${table}:${labelColumn}`;
 
-export function ResourceManager({ resourceKey }: { resourceKey: string }) {
+export function ResourceManager({
+  resourceKey,
+  extraRowActions,
+}: {
+  resourceKey: string;
+  extraRowActions?: (row: Row, reload: () => Promise<void>) => ReactNode;
+}) {
   const config = resources[resourceKey];
   if (!config) throw new Error(`Unknown resource: ${resourceKey}`);
 
@@ -127,8 +137,13 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
             key,
             items.map((item) => ({
               value: String(item.id ?? ""),
-              label: String(item[spec.labelColumn] ?? ""),
-              role: typeof item.type === "string" ? item.type : undefined,
+              label: String(item[spec.labelColumn] ?? item.name ?? item.code ?? ""),
+              role:
+                typeof item.type === "string"
+                  ? item.type
+                  : typeof item.category === "string"
+                    ? item.category
+                    : undefined,
             })),
           ] as const;
         } catch {
@@ -177,7 +192,10 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
             return [f.key, ""];
           }
           if (f.visibleWhen) return [f.key, ""];
-          return [f.key, f.kind === "date" ? today : ""];
+          return [
+            f.key,
+            f.defaultValue ?? (f.kind === "date" ? today : ""),
+          ];
         }),
       ),
     );
@@ -190,7 +208,10 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       config.fields.forEach((f) => {
         if (f.visibleWhen?.key !== field.key) return;
         if (value === f.visibleWhen.value) {
-          if (!next[f.key]) next[f.key] = todayInputDate();
+          if (!next[f.key]) {
+            next[f.key] =
+              f.defaultValue ?? (f.kind === "date" ? todayInputDate() : "");
+          }
         } else {
           next[f.key] = "";
         }
@@ -224,7 +245,11 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
         >
           <option value="">-</option>
           {(optionsByRef[key] ?? [])
-            .filter((option) => field.key !== "buyer_id" || option.role === "buyer" || option.role === "both")
+            .filter(
+              (option) =>
+                !field.filterRoles ||
+                (option.role != null && field.filterRoles.includes(option.role)),
+            )
             .map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -234,6 +259,24 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       );
     }
     if (field.kind === "preview") {
+      if (field.key === "purchase_total_preview") {
+        const quantity = num(form.quantity ?? "0");
+        const unitPrice = num(form.unit_price ?? "0");
+        const total = quantity * unitPrice;
+        return (
+          <div className="rounded-lg border border-brand-200 bg-brand-50 p-3 dark:border-brand-500/30 dark:bg-brand-500/10 sm:col-span-2">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm text-slate-600 dark:text-slate-300">{t("fields.purchaseTotal")}</span>
+              <span className="text-lg font-bold text-brand-700 dark:text-brand-400">
+                {currency(total, numberLocale)}
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+              {numberLabel(quantity, numberLocale)} × {currency(unitPrice, numberLocale)}.
+            </p>
+          </div>
+        );
+      }
       const grossWeight = num(form.live_weight_kg ?? "0");
       const deduction = num(form.potongan_bobot_kg ?? "0");
       const pricePerKg = num(form.harga_per_kg ?? "0");
@@ -349,6 +392,20 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
         numberLabel(days, numberLocale)
       );
     }
+    if (column.format === "payment") {
+      const state = paymentState(row);
+      return <Badge tone={paymentTone(state)}>{t(`options.${state}`)}</Badge>;
+    }
+    if (column.format === "remaining") {
+      const remaining = remainingAmount(row.total, row.paid_amount);
+      return remaining > 0 ? (
+        <span className="font-medium text-amber-700 dark:text-amber-400">
+          {currency(remaining, numberLocale)}
+        </span>
+      ) : (
+        <span className="text-slate-400">-</span>
+      );
+    }
     const value = row[column.key];
     if (value == null || value === "")
       return <span className="text-slate-400">-</span>;
@@ -435,21 +492,24 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
                   </th>
                 ))}
                 {!config.readOnly && (
-                  <th className="px-3 py-2 text-right font-medium">{t("common.actions")}</th>
+                  <th className="sticky right-0 z-10 whitespace-nowrap border-l border-slate-200 bg-white px-3 py-2 text-right font-medium dark:border-slate-800 dark:bg-slate-900">
+                    {t("common.actions")}
+                  </th>
                 )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {visible.map((row, index) => (
-                <tr key={String(row.id ?? index)} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                <tr key={String(row.id ?? index)} className="group hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   {config.columns.map((column) => (
                     <td key={column.key} className="whitespace-nowrap px-3 py-2.5">
                       {renderCell(row, column)}
                     </td>
                   ))}
                   {!config.readOnly && (
-                    <td className="px-3 py-2.5 text-right">
+                    <td className="sticky right-0 z-10 whitespace-nowrap border-l border-slate-200 bg-white px-3 py-2.5 text-right group-hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:bg-slate-800/40">
                       <div className="inline-flex gap-1">
+                        {extraRowActions?.(row, load)}
                         <Button variant="ghost" size="sm" onClick={() => openForm(row)} aria-label={t("common.edit")}>
                           <Pencil className="size-4" />
                         </Button>

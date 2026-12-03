@@ -39,6 +39,7 @@ import { Badge } from "@/components/ui/badge";
 import { Loading, SetupNotice, ErrorBanner } from "@/components/ui/states";
 import { MetricsPanel } from "@/components/metrics/metrics-panel";
 import { compactNumber, currency, dateLabel, errorMessage, monthKey, num, numberLabel, sum } from "@/lib/utils";
+import { daysUntil, remainingAmount } from "@/lib/feed";
 import type {
   Batch,
   Cage,
@@ -63,10 +64,11 @@ interface Data {
   harvests: Row[];
   sales: Row[];
   harvestSales: Row[];
+  feedPurchases: Row[];
 }
 const empty: Data = {
   batches: [], commodities: [], cages: [], incomes: [], expenses: [],
-  inventory: [], feed: [], movements: [], vaccinations: [], harvests: [], sales: [], harvestSales: [],
+  inventory: [], feed: [], movements: [], vaccinations: [], harvests: [], sales: [], harvestSales: [], feedPurchases: [],
 };
 const palette = ["#22c55e", "#f59e0b", "#0ea5e9", "#8b5cf6", "#f43f5e"];
 
@@ -106,7 +108,7 @@ export default function DashboardPage() {
     setLoading(true);
     void (async () => {
       try {
-        const [batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales] =
+        const [batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales, feedPurchases] =
           await Promise.all([
             apiFetch<Batch[]>("/api/data/batches"),
             apiFetch<Commodity[]>("/api/data/commodities"),
@@ -120,8 +122,9 @@ export default function DashboardPage() {
             apiFetch<Row[]>("/api/data/harvests"),
             apiFetch<Row[]>("/api/data/sales"),
             apiFetch<Row[]>("/api/data/harvest_sales"),
+            apiFetch<Row[]>("/api/data/feed_purchases"),
           ]);
-        setData({ batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales });
+        setData({ batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales, feedPurchases });
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {
@@ -159,6 +162,9 @@ export default function DashboardPage() {
     const expense =
       sum(data.expenses.filter((r) => monthKey(r.date) === currentMonth), (r) => r.amount) +
       sum(monthHarvests, (r) => num(r.harvest_cost) + num(r.biaya_angkut));
+    const payable = data.feedPurchases
+      .filter((r) => String(r.payment_term) === "tempo")
+      .reduce((total, r) => total + remainingAmount(r.total, r.paid_amount), 0);
     return {
       totalPop,
       active: data.batches.filter((r) => r.status === "active").length,
@@ -166,6 +172,7 @@ export default function DashboardPage() {
       cages: data.cages.length,
       income,
       expense,
+      payable,
       balance: income - expense,
       popTrend: initial > 0 ? ((totalPop - initial) / initial) * 100 : 0,
     };
@@ -257,6 +264,19 @@ export default function DashboardPage() {
     [data.movements, data.harvests, t],
   );
 
+  const feedDue = data.feedPurchases.filter((row) => {
+    if (String(row.payment_term) !== "tempo") return false;
+    if (remainingAmount(row.total, row.paid_amount) <= 0) return false;
+    const due = daysUntil(row.due_date);
+    return due !== null && due >= 0 && due <= 7;
+  });
+  const feedOverdue = data.feedPurchases.filter((row) => {
+    if (String(row.payment_term) !== "tempo") return false;
+    if (remainingAmount(row.total, row.paid_amount) <= 0) return false;
+    const due = daysUntil(row.due_date);
+    return due !== null && due < 0;
+  });
+
   const alerts = [
     ...data.inventory
       .filter((item) => item.min_quantity > 0 && num(item.quantity) < num(item.min_quantity))
@@ -265,6 +285,28 @@ export default function DashboardPage() {
       .filter((v) => v.status === "pending")
       .slice(0, 2)
       .map((v) => `${t("dashboard.alertVaccination")}: ${String(v.vaccine_name ?? "")}`),
+    ...(feedOverdue.length > 0
+      ? [
+          `${t("dashboard.alertFeedOverdue")} · ${currency(
+            feedOverdue.reduce(
+              (total, row) => total + remainingAmount(row.total, row.paid_amount),
+              0,
+            ),
+            numberLocale,
+          )}`,
+        ]
+      : []),
+    ...(feedDue.length > 0
+      ? [
+          `${t("dashboard.alertFeedDue")} · ${currency(
+            feedDue.reduce(
+              (total, row) => total + remainingAmount(row.total, row.paid_amount),
+              0,
+            ),
+            numberLocale,
+          )}`,
+        ]
+      : []),
   ];
 
   const upcoming = data.vaccinations
@@ -425,6 +467,7 @@ export default function DashboardPage() {
               <div className="mt-4 space-y-2.5 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                 <div className="flex justify-between gap-2"><span className="text-slate-500 dark:text-slate-400">{t("dashboard.monthlyIncome")}</span><span className="font-medium text-brand-700 dark:text-brand-400">{currency(stats.income, numberLocale)}</span></div>
                 <div className="flex justify-between gap-2"><span className="text-slate-500 dark:text-slate-400">{t("dashboard.monthlyExpense")}</span><span className="font-medium text-amber-700 dark:text-amber-400">{currency(stats.expense, numberLocale)}</span></div>
+                <div className="flex justify-between gap-2"><span className="text-slate-500 dark:text-slate-400">{t("dashboard.payable")}</span><span className="font-medium text-red-600 dark:text-red-400">{currency(stats.payable, numberLocale)}</span></div>
               </div>
             </Card>
 

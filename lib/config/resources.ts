@@ -7,14 +7,18 @@ export interface Field {
   required?: boolean;
   options?: Array<{ value: string; labelKey: string }>;
   reference?: { table: string; labelColumn: string };
+  /** Only show reference options whose role (type/category) is in this list. */
+  filterRoles?: string[];
   /** Only rendered/validated when the referenced form field has this value. */
   visibleWhen?: { key: string; value: string };
+  /** Value used when a new record is opened. */
+  defaultValue?: string;
 }
 
 export interface Column {
   key: string;
   labelKey: string;
-  format?: "date" | "currency" | "number" | "status" | "age";
+  format?: "date" | "currency" | "number" | "status" | "age" | "payment" | "remaining";
 }
 
 export interface Resource {
@@ -88,7 +92,10 @@ export const resources: Record<string, Resource> = {
         required: true,
         visibleWhen: { key: "status", value: "harvested" },
       }),
-      field("supplier_id", "fields.supplier", "select", { reference: ref("partners") }),
+      field("supplier_id", "fields.supplier", "select", {
+        reference: ref("partners"),
+        filterRoles: ["supplier", "both"],
+      }),
       field("strain_id", "fields.strain", "select", { reference: ref("strains") }),
       field("sex", "fields.sex"),
       field("birds_received", "fields.birdsReceived", "number"),
@@ -214,7 +221,10 @@ export const resources: Record<string, Resource> = {
       field("batch_id", "fields.batch", "select", { reference: ref("batches", "code") }),
       field("quantity", "fields.quantityKg", "number"),
       field("price_per_kg", "fields.pricePerKg", "number"),
-      field("buyer_id", "fields.buyer", "select", { reference: ref("partners") }),
+      field("buyer_id", "fields.buyer", "select", {
+        reference: ref("partners"),
+        filterRoles: ["buyer", "both"],
+      }),
       field("notes", "fields.notes", "textarea"),
     ],
     columns: [
@@ -338,6 +348,85 @@ export const resources: Record<string, Resource> = {
       col("partner_id", "fields.partner", "status"),
     ],
   },
+  wallets: {
+    table: "wallets",
+    sort: "name",
+    fields: [
+      field("name", "fields.name", "text", { required: true }),
+      field("type", "fields.walletType", "select", {
+        options: options("cash", "bank", "ewallet"),
+        required: true,
+      }),
+      field("opening_balance", "fields.openingBalance", "number"),
+    ],
+    columns: [
+      col("name", "fields.name"),
+      col("type", "fields.walletType", "status"),
+      col("opening_balance", "fields.openingBalance", "currency"),
+    ],
+  },
+  feed_purchases: {
+    table: "feed_purchases",
+    sort: "date",
+    fields: [
+      field("date", "fields.date", "date", { required: true }),
+      field("supplier_id", "fields.supplier", "select", {
+        reference: ref("partners"),
+        filterRoles: ["supplier", "both"],
+      }),
+      field("invoice_no", "fields.invoiceNo"),
+      field("item_id", "fields.item", "select", {
+        reference: ref("inventory_items"),
+        filterRoles: ["feed"],
+        required: true,
+      }),
+      field("quantity", "fields.quantity", "number", { required: true }),
+      field("unit", "fields.unit", "text", { defaultValue: "kg" }),
+      field("unit_price", "fields.unitPrice", "number", { required: true }),
+      field("purchase_total_preview", "fields.purchaseTotal", "preview"),
+      field("payment_term", "fields.paymentTerm", "select", {
+        options: options("cash", "tempo"),
+        required: true,
+        defaultValue: "cash",
+      }),
+      field("tempo_days", "fields.tempoDays", "number", {
+        visibleWhen: { key: "payment_term", value: "tempo" },
+        defaultValue: "14",
+      }),
+      field("wallet_id", "fields.wallet", "select", { reference: ref("wallets") }),
+      field("notes", "fields.notes", "textarea"),
+    ],
+    columns: [
+      col("date", "fields.date", "date"),
+      col("supplier_id", "fields.supplier", "status"),
+      col("item_id", "fields.item", "status"),
+      col("quantity", "fields.quantity", "number"),
+      col("total", "fields.purchaseTotal", "currency"),
+      col("payment_term", "fields.paymentTerm", "status"),
+      col("due_date", "fields.dueDate", "date"),
+      col("payment_status", "fields.paymentStatus", "payment"),
+      col("remaining", "fields.remaining", "remaining"),
+    ],
+  },
+  feed_payments: {
+    table: "feed_payments",
+    sort: "date",
+    fields: [
+      field("purchase_id", "fields.purchaseTotal", "select", {
+        reference: ref("feed_purchases", "invoice_no"),
+        required: true,
+      }),
+      field("date", "fields.date", "date", { required: true }),
+      field("amount", "fields.paymentAmount", "number", { required: true }),
+      field("wallet_id", "fields.wallet", "select", { reference: ref("wallets") }),
+      field("notes", "fields.notes", "textarea"),
+    ],
+    columns: [
+      col("date", "fields.date", "date"),
+      col("amount", "fields.paymentAmount", "currency"),
+      col("wallet_id", "fields.wallet", "status"),
+    ],
+  },
   stock_history: {
     table: "stock_history",
     readOnly: true,
@@ -359,6 +448,7 @@ export const resources: Record<string, Resource> = {
       field("amount", "fields.amount", "number", { required: true }),
       field("batch_id", "fields.batch", "select", { reference: ref("batches", "code") }),
       field("partner_id", "fields.partner", "select", { reference: ref("partners") }),
+      field("wallet_id", "fields.wallet", "select", { reference: ref("wallets") }),
     ],
     columns: [
       col("date", "fields.date", "date"),
@@ -378,6 +468,7 @@ export const resources: Record<string, Resource> = {
       field("description", "fields.description"),
       field("amount", "fields.amount", "number", { required: true }),
       field("partner_id", "fields.partner", "select", { reference: ref("partners") }),
+      field("wallet_id", "fields.wallet", "select", { reference: ref("wallets") }),
     ],
     columns: [
       col("date", "fields.date", "date"),
@@ -554,7 +645,10 @@ export const resources: Record<string, Resource> = {
         options: options("live", "carcass"),
         required: true,
       }),
-      field("buyer_id", "fields.buyer", "select", { reference: ref("partners") }),
+      field("buyer_id", "fields.buyer", "select", {
+        reference: ref("partners"),
+        filterRoles: ["buyer", "both"],
+      }),
       field("potongan_bobot_kg", "fields.weightDeduction", "number"),
       field("harga_per_kg", "fields.pricePerKg", "number", { required: true }),
       field("net_weight_preview", "fields.netWeightAndAmount", "preview"),
@@ -621,14 +715,15 @@ export const resources: Record<string, Resource> = {
     fields: [
       field("date", "fields.date", "date", { required: true }),
       field("account", "fields.account"),
-      field("direction", "fields.direction", "select", { options: options("debit", "credit") }),
+      field("wallet_id", "fields.wallet", "select", { reference: ref("wallets") }),
+      field("direction", "fields.direction", "select", { options: options("in", "out") }),
       field("amount", "fields.amount", "number"),
       field("description", "fields.description"),
       field("source_table", "fields.sourceTable"),
     ],
     columns: [
       col("date", "fields.date", "date"),
-      col("account", "fields.account"),
+      col("wallet_id", "fields.wallet", "status"),
       col("direction", "fields.direction", "status"),
       col("amount", "fields.amount", "currency"),
       col("description", "fields.description"),
@@ -714,12 +809,15 @@ export const resourceTabs: Record<
     { key: "disease_monitoring", labelKey: "sections.diseaseMonitoring" },
   ],
   inventory: [
+    { key: "feed_stock", labelKey: "sections.feedReady" },
+    { key: "feed_purchases", labelKey: "sections.feedPurchases" },
     { key: "inventory_items", labelKey: "sections.feedStock" },
     { key: "goods_movements", labelKey: "sections.goodsMovement" },
     { key: "product_movements", labelKey: "sections.productStock" },
     { key: "stock_history", labelKey: "sections.stockHistory" },
   ],
   finance: [
+    { key: "wallets", labelKey: "sections.wallets" },
     { key: "sales", labelKey: "sections.sales" },
     { key: "incomes", labelKey: "sections.income" },
     { key: "expenses", labelKey: "sections.expense" },
