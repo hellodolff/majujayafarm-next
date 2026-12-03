@@ -53,6 +53,19 @@ const empty: StockResponse = {
   totals: { total_quantity: 0, total_value: 0, low_count: 0, empty_count: 0 },
 };
 
+function formatStockTotals(items: StockItem[], numberLocale: string) {
+  const byUnit = items.reduce<Record<string, number>>((acc, item) => {
+    const unit = item.unit?.trim() || "-";
+    acc[unit] = (acc[unit] ?? 0) + num(item.quantity);
+    return acc;
+  }, {});
+  const entries = Object.entries(byUnit).filter(([, qty]) => qty !== 0);
+  if (entries.length === 0) return `0`;
+  return entries
+    .map(([unit, qty]) => `${numberLabel(qty, numberLocale)} ${unit}`)
+    .join(" + ");
+}
+
 const toneFor = (state: "safe" | "low" | "empty") =>
   state === "safe" ? "green" : state === "low" ? "amber" : "red";
 
@@ -104,7 +117,7 @@ export function FeedStockOverview() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard
           label={t("fields.totalStock")}
-          value={`${numberLabel(data.totals.total_quantity, numberLocale)} kg`}
+          value={formatStockTotals(data.items, numberLocale)}
           sub={`${numberLabel(data.items.length, numberLocale)} ${t("sections.feedStock")}`}
           icon={Boxes}
           tone="green"
@@ -204,14 +217,14 @@ export function FeedStockOverview() {
                         <Badge tone={toneFor(state)}>{t(`options.${state}`)}</Badge>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
-                        {item.avg_daily_usage > 0
+                        {item.avg_daily_usage > 0 && item.unit === "kg"
                           ? `${numberLabel(item.avg_daily_usage, numberLocale)} kg`
                           : t("common.insufficientData")}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
-                        {cover === null
-                          ? t("common.insufficientData")
-                          : `${numberLabel(Math.floor(cover), numberLocale)} ${t("common.days")}`}
+                        {cover !== null && item.unit === "kg"
+                          ? `${numberLabel(Math.floor(cover), numberLocale)} ${t("common.days")}`
+                          : t("common.insufficientData")}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
                         {currency(num(item.quantity) * num(item.unit_cost), numberLocale)}
@@ -221,7 +234,7 @@ export function FeedStockOverview() {
                           <span>
                             {dateLabel(item.last_purchase_date, locale)}
                             {item.last_unit_price != null
-                              ? ` · ${currency(item.last_unit_price, numberLocale)}/kg`
+                              ? ` · ${currency(item.last_unit_price, numberLocale)}/${item.unit || "kg"}`
                               : ""}
                           </span>
                         ) : (

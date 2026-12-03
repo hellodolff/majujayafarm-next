@@ -381,7 +381,7 @@ export const resources: Record<string, Resource> = {
         required: true,
       }),
       field("quantity", "fields.quantity", "number", { required: true }),
-      field("unit", "fields.unit", "text", { defaultValue: "kg" }),
+      field("unit", "fields.unit", "text", { defaultValue: "Sak" }),
       field("unit_price", "fields.unitPrice", "number", { required: true }),
       field("purchase_total_preview", "fields.purchaseTotal", "preview"),
       field("payment_term", "fields.paymentTerm", "select", {

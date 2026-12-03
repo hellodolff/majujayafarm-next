@@ -22,6 +22,7 @@ import {
   Activity,
   AlertTriangle,
   Bell,
+  Boxes,
   CalendarDays,
   CircleDollarSign,
   Layers3,
@@ -165,6 +166,18 @@ export default function DashboardPage() {
     const payable = data.feedPurchases
       .filter((r) => String(r.payment_term) === "tempo")
       .reduce((total, r) => total + remainingAmount(r.total, r.paid_amount), 0);
+    const feedByUnit = data.inventory
+      .filter((item) => item.category === "feed")
+      .reduce<Record<string, number>>((acc, item) => {
+        const unit = String(item.unit ?? "").trim() || "-";
+        acc[unit] = (acc[unit] ?? 0) + num(item.quantity);
+        return acc;
+      }, {});
+    const feedStockLabel =
+      Object.entries(feedByUnit)
+        .filter(([, qty]) => qty !== 0)
+        .map(([unit, qty]) => `${numberLabel(qty, numberLocale)} ${unit}`)
+        .join(" + ") || `0`;
     return {
       totalPop,
       active: data.batches.filter((r) => r.status === "active").length,
@@ -173,10 +186,11 @@ export default function DashboardPage() {
       income,
       expense,
       payable,
+      feedStockLabel,
       balance: income - expense,
       popTrend: initial > 0 ? ((totalPop - initial) / initial) * 100 : 0,
     };
-  }, [data, currentMonth]);
+  }, [data, currentMonth, numberLocale]);
 
   // Monthly population per commodity, accumulated from the movement ledger.
   const populationSeries = useMemo(() => {
@@ -329,9 +343,10 @@ export default function DashboardPage() {
         <Loading />
       ) : (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             <StatCard label={t("dashboard.totalPopulation")} value={`${numberLabel(stats.totalPop, numberLocale)} ${t("dashboard.heads")}`} sub={`${stats.commodities} ${t("dashboard.commodityCount")}`} trend={stats.popTrend} icon={Users} tone="green" />
             <StatCard label={t("dashboard.activeBatches")} value={`${numberLabel(stats.active, numberLocale)} Batch`} sub={t("dashboard.allCages")} icon={Layers3} tone="blue" />
+            <StatCard label={t("dashboard.totalFeedStock")} value={stats.feedStockLabel} sub={t("sections.feedStock")} icon={Boxes} tone="amber" />
             <StatCard label={t("dashboard.monthlyIncome")} value={currency(stats.income, numberLocale)} sub={monthList[monthList.length - 1].label} icon={Wallet} tone="violet" />
             <StatCard label={t("dashboard.monthlyExpense")} value={currency(stats.expense, numberLocale)} sub={monthList[monthList.length - 1].label} icon={CircleDollarSign} tone="amber" />
           </div>
