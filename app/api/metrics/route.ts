@@ -153,10 +153,14 @@ export async function GET(request: Request) {
     const producedKg = liveWeightKg + biomassKg;
     const fcrValue = M.fcr(feedKg, producedKg);
     const livability = M.livability(deaths, culled, birdsPlaced);
+    const selectedBatch = batchId ? raw.batches[0] : undefined;
     const start = batchId
-      ? raw.batches[0]?.start_date
+      ? selectedBatch?.start_date
       : raw.batches.slice().sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)))[0]?.start_date;
-    const endDate = to ?? new Date().toISOString().slice(0, 10);
+    const endDate =
+      selectedBatch?.status === "harvested" && selectedBatch?.end_date
+        ? String(selectedBatch.end_date)
+        : to ?? new Date().toISOString().slice(0, 10);
     const ageDays =
       start && String(start).length > 0
         ? Math.max(

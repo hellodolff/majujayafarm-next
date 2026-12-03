@@ -28,6 +28,29 @@ type Option = { value: string; label: string; role?: string };
 
 const PAGE_SIZE = 10;
 
+function toInputDate(value: unknown) {
+  if (value == null || value === "") return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function todayInputDate() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function rowAgeDays(row: Row) {
+  const start = toInputDate(row.start_date);
+  if (!start) return null;
+  const harvested = String(row.status ?? "") === "harvested";
+  const end = harvested && row.end_date ? toInputDate(row.end_date) : todayInputDate();
+  const days = Math.round((new Date(end).getTime() - new Date(start).getTime()) / 86400000);
+  return Number.isFinite(days) ? Math.max(0, days) : null;
+}
+
 const referenceTable: Record<string, string> = {
   commodity_id: "commodities",
   cage_id: "cages",
@@ -129,22 +152,51 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const formFields = config.fields.filter(
+    (f) => !f.visibleWhen || String(form[f.visibleWhen.key] ?? "") === f.visibleWhen.value,
+  );
 
   function openForm(row?: Row) {
+    const today = todayInputDate();
     setEditing(row ?? null);
     setForm(
       Object.fromEntries(
-        config.fields.map((f) => [
-          f.key,
-          row
-            ? String(row[f.key] ?? "")
-            : f.kind === "date"
-              ? new Date().toISOString().slice(0, 10)
-              : "",
-        ]),
+        config.fields.map((f) => {
+          if (row) {
+            const value = row[f.key];
+            if (value != null && String(value) !== "") {
+              return [f.key, f.kind === "date" ? toInputDate(value) : String(value)];
+            }
+            if (
+              f.kind === "date" &&
+              f.visibleWhen &&
+              String(row[f.visibleWhen.key] ?? "") === f.visibleWhen.value
+            ) {
+              return [f.key, today];
+            }
+            return [f.key, ""];
+          }
+          if (f.visibleWhen) return [f.key, ""];
+          return [f.key, f.kind === "date" ? today : ""];
+        }),
       ),
     );
     setFormOpen(true);
+  }
+
+  function updateField(field: Field, value: string) {
+    setForm((current) => {
+      const next = { ...current, [field.key]: value };
+      config.fields.forEach((f) => {
+        if (f.visibleWhen?.key !== field.key) return;
+        if (value === f.visibleWhen.value) {
+          if (!next[f.key]) next[f.key] = todayInputDate();
+        } else {
+          next[f.key] = "";
+        }
+      });
+      return next;
+    });
   }
 
   function fieldValue(field: Field) {
@@ -152,9 +204,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       return (
         <Select
           value={form[field.key] ?? ""}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, [field.key]: event.target.value }))
-          }
+          onChange={(event) => updateField(field, event.target.value)}
         >
           <option value="">-</option>
           {field.options.map((option) => (
@@ -170,9 +220,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       return (
         <Select
           value={form[field.key] ?? ""}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, [field.key]: event.target.value }))
-          }
+          onChange={(event) => updateField(field, event.target.value)}
         >
           <option value="">-</option>
           {(optionsByRef[key] ?? [])
@@ -211,9 +259,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
       return (
         <Textarea
           value={form[field.key] ?? ""}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, [field.key]: event.target.value }))
-          }
+          onChange={(event) => updateField(field, event.target.value)}
         />
       );
     }
@@ -222,16 +268,14 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
         type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : "text"}
         step={field.kind === "number" ? "any" : undefined}
         value={form[field.key] ?? ""}
-        onChange={(event) =>
-          setForm((current) => ({ ...current, [field.key]: event.target.value }))
-        }
+        onChange={(event) => updateField(field, event.target.value)}
       />
     );
   }
 
   async function save() {
     if (configured !== true) return;
-    const missing = config.fields.find(
+    const missing = formFields.find(
       (f) => f.required && f.kind !== "preview" && !String(form[f.key] ?? "").trim(),
     );
     if (missing) {
@@ -242,6 +286,11 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
     const payload: Record<string, unknown> = {};
     config.fields.forEach((f) => {
       if (f.kind === "preview") return;
+      if (f.visibleWhen && String(form[f.visibleWhen.key] ?? "") !== f.visibleWhen.value) {
+        // Clear dependent values when their trigger condition is gone.
+        payload[f.key] = null;
+        return;
+      }
       const raw = String(form[f.key] ?? "");
       if (f.kind === "number") payload[f.key] = raw === "" ? 0 : num(raw);
       else if (raw === "" && (f.reference || f.kind === "select" || f.kind === "date"))
@@ -292,6 +341,14 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
   }
 
   function renderCell(row: Row, column: Column) {
+    if (column.format === "age") {
+      const days = rowAgeDays(row);
+      return days == null ? (
+        <span className="text-slate-400">-</span>
+      ) : (
+        numberLabel(days, numberLocale)
+      );
+    }
     const value = row[column.key];
     if (value == null || value === "")
       return <span className="text-slate-400">-</span>;
@@ -327,7 +384,9 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
 
   function exportCsv() {
     const content = toCsv(
-      filtered as Array<Record<string, unknown>>,
+      filtered.map((row) => ({ ...row, age: rowAgeDays(row) ?? "" })) as Array<
+        Record<string, unknown>
+      >,
       config.columns.map((column) => ({ key: column.key, label: t(column.labelKey) })),
     );
     downloadCsv(`${resourceKey}-${new Date().toISOString().slice(0, 10)}.csv`, content);
@@ -442,7 +501,7 @@ export function ResourceManager({ resourceKey }: { resourceKey: string }) {
         }
       >
         <div className="grid gap-3 sm:grid-cols-2">
-          {config.fields.map((field) => (
+          {formFields.map((field) => (
             <div key={field.key} className={field.kind === "textarea" || field.kind === "preview" ? "sm:col-span-2" : ""}>
               <Label required={field.required}>{t(field.labelKey)}</Label>
               {fieldValue(field)}

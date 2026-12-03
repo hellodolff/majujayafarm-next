@@ -7,12 +7,14 @@ export interface Field {
   required?: boolean;
   options?: Array<{ value: string; labelKey: string }>;
   reference?: { table: string; labelColumn: string };
+  /** Only rendered/validated when the referenced form field has this value. */
+  visibleWhen?: { key: string; value: string };
 }
 
 export interface Column {
   key: string;
   labelKey: string;
-  format?: "date" | "currency" | "number" | "status";
+  format?: "date" | "currency" | "number" | "status" | "age";
 }
 
 export interface Resource {
@@ -82,6 +84,10 @@ export const resources: Record<string, Resource> = {
       field("initial_population", "fields.initialPopulation", "number", { required: true }),
       field("start_date", "fields.startDate", "date", { required: true }),
       field("status", "fields.status", "select", { options: options("active", "harvested") }),
+      field("end_date", "fields.endDate", "date", {
+        required: true,
+        visibleWhen: { key: "status", value: "harvested" },
+      }),
       field("supplier_id", "fields.supplier", "select", { reference: ref("partners") }),
       field("strain_id", "fields.strain", "select", { reference: ref("strains") }),
       field("sex", "fields.sex"),
@@ -100,6 +106,8 @@ export const resources: Record<string, Resource> = {
       col("initial_population", "fields.initialPopulation", "number"),
       col("current_population", "fields.currentPopulation", "number"),
       col("start_date", "fields.startDate", "date"),
+      col("end_date", "fields.endDate", "date"),
+      col("age", "fields.ageDays", "age"),
       col("status", "fields.status", "status"),
     ],
   },

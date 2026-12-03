@@ -79,6 +79,14 @@ function months(count: number, locale: string) {
   });
 }
 
+function dateOnly(value: unknown) {
+  if (value == null || value === "") return "";
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 10);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
 export default function DashboardPage() {
   const { t, locale } = useI18n();
   const { theme } = useTheme();
@@ -465,7 +473,8 @@ export default function DashboardPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {data.batches.slice(0, 5).map((batch) => {
-                      const age = Math.max(0, Math.round((new Date(today).getTime() - new Date(batch.start_date).getTime()) / 86400000));
+                      const ageEnd = batch.status === "harvested" && batch.end_date ? dateOnly(batch.end_date) : dateOnly(new Date());
+                      const age = Math.max(0, Math.round((new Date(ageEnd).getTime() - new Date(dateOnly(batch.start_date)).getTime()) / 86400000));
                       const commodity = data.commodities.find((c) => c.id === batch.commodity_id)?.name ?? "-";
                       const cage = data.cages.find((c) => c.id === batch.cage_id)?.name ?? "-";
                       return (

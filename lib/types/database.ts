@@ -31,6 +31,7 @@ export type Batch = Row<{
   initial_population: number;
   current_population: number;
   start_date: string;
+  end_date: string | null;
   status: string;
   supplier_id: string | null;
 }>;
