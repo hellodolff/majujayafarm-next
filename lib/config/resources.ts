@@ -239,7 +239,12 @@ export const resources: Record<string, Resource> = {
     table: "vaccination_schedules",
     fields: [
       field("batch_id", "fields.batch", "select", { reference: ref("batches", "code") }),
+      field("item_id", "fields.item", "select", {
+        reference: ref("inventory_items"),
+        filterRoles: ["medicine", "vaccine", "vitamin"],
+      }),
       field("vaccine_name", "fields.vaccineName", "text", { required: true }),
+      field("quantity", "fields.quantity", "number"),
       field("scheduled_date", "fields.scheduledDate", "date", { required: true }),
       field("status", "fields.status", "select", { options: options("pending", "done") }),
       field("notes", "fields.notes", "textarea"),
@@ -247,6 +252,7 @@ export const resources: Record<string, Resource> = {
     columns: [
       col("batch_id", "fields.batch", "status"),
       col("vaccine_name", "fields.vaccineName"),
+      col("quantity", "fields.quantity", "number"),
       col("scheduled_date", "fields.scheduledDate", "date"),
       col("status", "fields.status", "status"),
     ],
@@ -256,7 +262,12 @@ export const resources: Record<string, Resource> = {
     fields: [
       field("date", "fields.date", "date", { required: true }),
       field("batch_id", "fields.batch", "select", { reference: ref("batches", "code") }),
+      field("item_id", "fields.item", "select", {
+        reference: ref("inventory_items"),
+        filterRoles: ["medicine", "vaccine", "vitamin"],
+      }),
       field("medicine_name", "fields.medicineName", "text", { required: true }),
+      field("quantity", "fields.quantity", "number"),
       field("dosage", "fields.dosage"),
       field("purpose", "fields.purpose"),
       field("notes", "fields.notes", "textarea"),
@@ -265,6 +276,7 @@ export const resources: Record<string, Resource> = {
       col("date", "fields.date", "date"),
       col("batch_id", "fields.batch", "status"),
       col("medicine_name", "fields.medicineName"),
+      col("quantity", "fields.quantity", "number"),
       col("dosage", "fields.dosage"),
       col("purpose", "fields.purpose"),
     ],
@@ -316,7 +328,7 @@ export const resources: Record<string, Resource> = {
       field("category", "fields.category", "select", {
         options: options("feed", "medicine", "vaccine", "vitamin"),
       }),
-      field("unit", "fields.unit"),
+      field("unit", "fields.unit", "select", { options: options("PCS", "SAK", "KG") }),
       field("quantity", "fields.quantity", "number"),
       field("min_quantity", "fields.minQuantity", "number"),
       field("unit_cost", "fields.unitCost", "number"),
@@ -381,7 +393,10 @@ export const resources: Record<string, Resource> = {
         required: true,
       }),
       field("quantity", "fields.quantity", "number", { required: true }),
-      field("unit", "fields.unit", "text", { defaultValue: "Sak" }),
+      field("unit", "fields.unit", "select", {
+        options: options("PCS", "SAK", "KG"),
+        defaultValue: "SAK",
+      }),
       field("unit_price", "fields.unitPrice", "number", { required: true }),
       field("purchase_total_preview", "fields.purchaseTotal", "preview"),
       field("payment_term", "fields.paymentTerm", "select", {
