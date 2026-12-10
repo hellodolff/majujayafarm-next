@@ -115,6 +115,7 @@
     alertFeedDue: "Feed payment due soon",
     alertFeedOverdue: "Feed payment is overdue",
     payable: "Feed payable",
+    cashBalance: "Main Cash Balance",
     ageDays: "Age (days)",
   },
   sections: {
@@ -631,6 +632,7 @@ const id: Dictionary = {
     alertFeedDue: "Pembayaran pakan akan jatuh tempo",
     alertFeedOverdue: "Pembayaran pakan sudah terlambat",
     payable: "Utang pakan",
+    cashBalance: "Saldo Kas Utama",
     ageDays: "Umur (hari)",
   },
   sections: {

@@ -67,10 +67,13 @@ interface Data {
   sales: Row[];
   harvestSales: Row[];
   feedPurchases: Row[];
+  wallets: Row[];
+  transactions: Row[];
 }
 const empty: Data = {
   batches: [], commodities: [], cages: [], incomes: [], expenses: [],
   inventory: [], feed: [], movements: [], vaccinations: [], harvests: [], sales: [], harvestSales: [], feedPurchases: [],
+  wallets: [], transactions: [],
 };
 const palette = ["#22c55e", "#f59e0b", "#0ea5e9", "#8b5cf6", "#f43f5e"];
 
@@ -111,7 +114,7 @@ export default function DashboardPage() {
     setLoading(true);
     void (async () => {
       try {
-        const [batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales, feedPurchases] =
+        const [batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales, feedPurchases, wallets, transactions] =
           await Promise.all([
             apiFetch<Batch[]>("/api/data/batches"),
             apiFetch<Commodity[]>("/api/data/commodities"),
@@ -126,8 +129,10 @@ export default function DashboardPage() {
             apiFetch<Row[]>("/api/data/sales"),
             apiFetch<Row[]>("/api/data/harvest_sales"),
             apiFetch<Row[]>("/api/data/feed_purchases"),
+            apiFetch<Row[]>("/api/data/wallets"),
+            apiFetch<Row[]>("/api/data/financial_transactions"),
           ]);
-        setData({ batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales, feedPurchases });
+        setData({ batches, commodities, cages, incomes, expenses, inventory, feed, movements, vaccinations, harvests, sales, harvestSales, feedPurchases, wallets, transactions });
       } catch (cause) {
         setError(errorMessage(cause));
       } finally {
@@ -193,6 +198,16 @@ export default function DashboardPage() {
       popTrend: initial > 0 ? ((totalPop - initial) / initial) * 100 : 0,
     };
   }, [data, currentMonth, numberLocale]);
+
+  const mainCashBalance = useMemo(() => {
+    const w = data.wallets.find(
+      (x: Row) => String(x.name ?? "").toLowerCase() === "kas utama" || String(x.name ?? "").toLowerCase().includes("kas utama"),
+    );
+    if (!w) return 0;
+    return num(w.opening_balance) + data.transactions
+      .filter((t: Row) => t.wallet_id === w.id)
+      .reduce((s: number, t: Row) => s + (t.direction === "in" ? num(t.amount) : -num(t.amount)), 0);
+  }, [data.wallets, data.transactions]);
 
   // Monthly population per commodity, accumulated from the movement ledger.
   const populationSeries = useMemo(() => {
@@ -345,12 +360,13 @@ export default function DashboardPage() {
         <Loading />
       ) : (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
             <StatCard label={t("dashboard.totalPopulation")} value={`${numberLabel(stats.totalPop, numberLocale)} ${t("dashboard.heads")}`} sub={`${stats.commodities} ${t("dashboard.commodityCount")}`} trend={stats.popTrend} icon={Users} tone="green" />
             <StatCard label={t("dashboard.activeBatches")} value={`${numberLabel(stats.active, numberLocale)} Batch`} sub={t("dashboard.allCages")} icon={Layers3} tone="blue" />
             <StatCard label={t("dashboard.totalFeedStock")} value={stats.feedStockLabel} sub={t("sections.feedStock")} icon={Boxes} tone="amber" />
             <StatCard label={t("dashboard.monthlyIncome")} value={currency(stats.income, numberLocale)} sub={monthList[monthList.length - 1].label} icon={Wallet} tone="violet" />
             <StatCard label={t("dashboard.monthlyExpense")} value={currency(stats.expense, numberLocale)} sub={monthList[monthList.length - 1].label} icon={CircleDollarSign} tone="amber" />
+            <StatCard label={t("dashboard.cashBalance")} value={currency(mainCashBalance, numberLocale)} sub={t("sections.wallets")} icon={Wallet} tone="green" />
           </div>
 
           <div className="grid min-w-0 gap-4 lg:grid-cols-3">
