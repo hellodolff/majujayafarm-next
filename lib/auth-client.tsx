@@ -11,16 +11,20 @@ import {
 } from "react";
 import { apiFetch } from "./api";
 
+export type Role = "owner" | "viewer";
+
 export interface AuthUser {
   id: string;
-  email: string;
+  username: string | null;
+  role: Role;
 }
 
 interface AuthValue {
   user: AuthUser | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
+  canEdit: boolean;
+  signIn: (username: string, password: string) => Promise<void>;
+  signUp: (username: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 }
@@ -46,10 +50,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const signIn = useCallback(
-    async (email: string, password: string) => {
+    async (username: string, password: string) => {
       await apiFetch<AuthUser>("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ username, password }),
       });
       await refresh();
     },
@@ -57,10 +61,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signUp = useCallback(
-    async (email: string, password: string) => {
+    async (username: string, password: string) => {
       await apiFetch<AuthUser>("/api/auth/signup", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ username, password }),
       });
       await refresh();
     },
@@ -73,7 +77,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, signIn, signUp, signOut, refresh }),
+    () => ({
+      user,
+      loading,
+      canEdit: user?.role === "owner",
+      signIn,
+      signUp,
+      signOut,
+      refresh,
+    }),
     [user, loading, signIn, signUp, signOut, refresh],
   );
 

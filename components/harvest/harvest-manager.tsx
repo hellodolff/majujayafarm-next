@@ -5,6 +5,7 @@ import { Plus, Sprout } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { useI18n } from "@/lib/i18n/provider";
+import { useAuth } from "@/lib/auth-client";
 import { useToast } from "@/lib/i18n/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -43,6 +44,7 @@ const blank = (): Form => ({
 
 export function HarvestManager() {
   const { t, locale } = useI18n();
+  const { canEdit } = useAuth();
   const { notify } = useToast();
   const configured = useDbStatus();
   const numberLocale = locale === "id" ? "id-ID" : "en-US";
@@ -127,10 +129,12 @@ export function HarvestManager() {
         </span>
       }
       action={
-        <Button size="sm" onClick={() => { setForm(blank()); setOpen(true); }}>
-          <Plus className="size-4" />
-          {t("common.add")}
-        </Button>
+        canEdit ? (
+          <Button size="sm" onClick={() => { setForm(blank()); setOpen(true); }}>
+            <Plus className="size-4" />
+            {t("common.add")}
+          </Button>
+        ) : undefined
       }
     >
       {error && <ErrorBanner message={error} />}
@@ -145,7 +149,8 @@ export function HarvestManager() {
               <tr>
                 {[
                   t("fields.date"), t("fields.batch"), t("fields.birds"), t("fields.liveWeight"),
-                  t("fields.weightBasis"), t("fields.weightDeduction"), t("fields.netWeight"), t("fields.netAmount"),
+                  t("fields.weightBasis"), t("fields.weightDeduction"), t("fields.netWeight"),
+                  ...(canEdit ? [t("fields.netAmount")] : []),
                 ].map((label) => <th key={label} className="whitespace-nowrap px-3 py-2 font-medium">{label}</th>)}
               </tr>
             </thead>
@@ -159,7 +164,9 @@ export function HarvestManager() {
                   <td className="px-3 py-2.5">{t(`options.${String(row.dasar_bobot ?? "live")}`)}</td>
                   <td className="px-3 py-2.5">{numberLabel(row.potongan_bobot_kg, numberLocale)}</td>
                   <td className="px-3 py-2.5 font-medium">{numberLabel(row.net_weight_kg, numberLocale)}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 font-medium text-brand-700 dark:text-brand-400">{currency(row.net_amount, numberLocale)}</td>
+                  {canEdit && (
+                    <td className="whitespace-nowrap px-3 py-2.5 font-medium text-brand-700 dark:text-brand-400">{currency(row.net_amount, numberLocale)}</td>
+                  )}
                 </tr>
               ))}
             </tbody>

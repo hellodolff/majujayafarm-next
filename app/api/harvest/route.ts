@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/db";
-import { requireUser } from "@/lib/server/auth";
+import { requireEditor } from "@/lib/server/auth";
 import { errorMessage, num } from "@/lib/utils";
 
 export async function POST(request: Request) {
   try {
-    const user = await requireUser();
+    const user = await requireEditor();
     const body = (await request.json()) as Record<string, unknown>;
     const batchId = String(body.batch_id ?? "");
     const date = String(body.date ?? "");
@@ -52,6 +52,12 @@ export async function POST(request: Request) {
     return NextResponse.json(harvest, { status: 201 });
   } catch (cause) {
     const message = errorMessage(cause);
+    if (message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Read-only account" }, { status: 403 });
+    }
+    if (message === "UNAUTHORIZED") {
+      return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+    }
     if (message.includes("melebihi populasi") || message.includes("wajib")) {
       return NextResponse.json({ error: message }, { status: 400 });
     }

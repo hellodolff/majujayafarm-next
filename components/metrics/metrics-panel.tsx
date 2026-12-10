@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { useI18n } from "@/lib/i18n/provider";
+import { useAuth } from "@/lib/auth-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -36,6 +37,7 @@ const displayKeys = [
 
 export function MetricsPanel() {
   const { t, locale } = useI18n();
+  const { canEdit } = useAuth();
   const configured = useDbStatus();
   const numberLocale = locale === "id" ? "id-ID" : "en-US";
   const [batches, setBatches] = useState<Array<{ id: string; code: string }>>([]);
@@ -75,6 +77,12 @@ export function MetricsPanel() {
   }, [load]);
 
   if (configured !== true) return null;
+
+  const visibleKeys = canEdit
+    ? displayKeys
+    : displayKeys.filter(
+        (key) => !moneyKeys.has(key) && !["margin", "roi", "rc"].includes(key),
+      );
 
   function display(key: string, metric: MetricResult) {
     if (metric.value === null) {
@@ -132,7 +140,7 @@ export function MetricsPanel() {
         <>
           <p className="mb-3 text-xs text-slate-500">{t("metrics.definition")}</p>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {displayKeys.map((key) => {
+            {visibleKeys.map((key) => {
               const metric = data.metrics[key];
               if (!metric) return null;
               return (

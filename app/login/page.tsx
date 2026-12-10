@@ -18,7 +18,7 @@ export default function LoginPage() {
   const dbConfigured = useDbStatus();
   const router = useRouter();
   const [mode, setMode] = useState<"in" | "up">("in");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -32,8 +32,8 @@ export default function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      if (mode === "in") await signIn(email, password);
-      else await signUp(email, password);
+      if (mode === "in") await signIn(username, password);
+      else await signUp(username, password);
       router.replace("/dashboard");
       router.refresh();
     } catch (cause) {
@@ -62,8 +62,14 @@ export default function LoginPage() {
           <h2 className="text-base font-semibold">{t("auth.title")}</h2>
           {error && <ErrorBanner message={error} />}
           <div>
-            <Label required>{t("common.email")}</Label>
-            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+            <Label required>{t(mode === "in" ? "auth.usernameOrEmail" : "auth.username")}</Label>
+            <Input
+              required
+              minLength={3}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+            />
           </div>
           <div>
             <Label required>{t("common.password")}</Label>
@@ -72,6 +78,9 @@ export default function LoginPage() {
           <Button type="submit" className="w-full" disabled={busy || dbConfigured !== true}>
             {t(mode === "in" ? "auth.signIn" : "auth.signUp")}
           </Button>
+          {mode === "up" && (
+            <p className="text-center text-[11px] text-slate-500">{t("auth.viewerHint")}</p>
+          )}
           <button
             type="button"
             onClick={() => setMode(mode === "in" ? "up" : "in")}

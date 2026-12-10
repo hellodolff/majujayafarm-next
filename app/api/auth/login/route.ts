@@ -5,16 +5,20 @@ import {
   SESSION_COOKIE,
   verifyPassword,
 } from "@/lib/server/auth";
-import { errorMessage } from "@/lib/utils";
 
 export async function POST(request: Request) {
   try {
-    const { email, password } = (await request.json()) as {
-      email?: string;
+    const { username, password, email } = (await request.json()) as {
+      username?: string;
       password?: string;
+      email?: string;
     };
-    if (!email || !password) {
-      return NextResponse.json({ error: "Email and password are required" }, { status: 400 });
+    const identifier = (username ?? email ?? "").trim().toLowerCase();
+    if (!identifier || !password) {
+      return NextResponse.json({ error: "Username and password are required" }, { status: 400 });
+    }
+    if (password.length > 128) {
+      return NextResponse.json({ error: "Invalid username or password" }, { status: 401 });
     }
 
     const pool = getPool();
@@ -22,16 +26,21 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Database is not configured" }, { status: 503 });
     }
     const { rows } = await pool.query(
-      "select id, email, password_hash from public.users where email = $1",
-      [email.trim().toLowerCase()],
+      `select id, username, role, password_hash from public.users
+        where lower(username) = $1 or lower(email) = $1`,
+      [identifier],
     );
     const record = rows[0];
     if (!record || !(await verifyPassword(password, record.password_hash))) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
+      return NextResponse.json({ error: "Invalid username or password" }, { status: 401 });
     }
 
     const token = await createSession(record.id);
-    const response = NextResponse.json({ id: record.id, email: record.email });
+    const response = NextResponse.json({
+      id: record.id,
+      username: record.username,
+      role: record.role,
+    });
     response.cookies.set(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: "lax",
@@ -41,6 +50,7 @@ export async function POST(request: Request) {
     });
     return response;
   } catch (error) {
-    return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
+    console.error("Login failed", error);
+    return NextResponse.json({ error: "Login failed" }, { status: 500 });
   }
 }

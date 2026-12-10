@@ -13,6 +13,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
   const { user, signOut } = useAuth();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const displayName = user?.username ?? "admin";
 
   async function logout() {
     setBusy(true);
@@ -71,13 +72,15 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         </button>
         <div className="flex min-w-0 items-center gap-2 border-l border-slate-200 pl-2 sm:pl-3 dark:border-slate-800">
           <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-bold text-white">
-            {(user?.email ?? "a").charAt(0).toUpperCase()}
+            {displayName.charAt(0).toUpperCase()}
           </span>
           <div className="hidden min-w-0 text-left sm:block">
             <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">
-              {user?.email?.split("@")[0] ?? "admin"}
+              {displayName}
             </p>
-            <p className="text-[10px] text-slate-500">{t("dashboard.administrator")}</p>
+            <p className="text-[10px] text-slate-500">
+              {t(user?.role === "viewer" ? "dashboard.viewer" : "dashboard.administrator")}
+            </p>
           </div>
           <ChevronDown className="hidden size-3 text-slate-400 sm:block" />
         </div>

@@ -33,6 +33,7 @@ import Link from "next/link";
 import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { useI18n } from "@/lib/i18n/provider";
+import { useAuth } from "@/lib/auth-client";
 import { useTheme } from "@/lib/theme";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
@@ -92,6 +93,7 @@ function dateOnly(value: unknown) {
 
 export default function DashboardPage() {
   const { t, locale } = useI18n();
+  const { canEdit } = useAuth();
   const { theme } = useTheme();
   const configured = useDbStatus();
   const [data, setData] = useState<Data>(empty);
@@ -299,7 +301,7 @@ export default function DashboardPage() {
       .filter((v) => v.status === "pending")
       .slice(0, 2)
       .map((v) => `${t("dashboard.alertVaccination")}: ${String(v.vaccine_name ?? "")}`),
-    ...(feedOverdue.length > 0
+    ...(canEdit && feedOverdue.length > 0
       ? [
           `${t("dashboard.alertFeedOverdue")} · ${currency(
             feedOverdue.reduce(
@@ -310,7 +312,7 @@ export default function DashboardPage() {
           )}`,
         ]
       : []),
-    ...(feedDue.length > 0
+    ...(canEdit && feedDue.length > 0
       ? [
           `${t("dashboard.alertFeedDue")} · ${currency(
             feedDue.reduce(
@@ -482,11 +484,13 @@ export default function DashboardPage() {
               <div className="mt-4 space-y-2.5 border-t border-slate-200 pt-3 text-sm dark:border-slate-800">
                 <div className="flex justify-between gap-2"><span className="text-slate-500 dark:text-slate-400">{t("dashboard.monthlyIncome")}</span><span className="font-medium text-brand-700 dark:text-brand-400">{currency(stats.income, numberLocale)}</span></div>
                 <div className="flex justify-between gap-2"><span className="text-slate-500 dark:text-slate-400">{t("dashboard.monthlyExpense")}</span><span className="font-medium text-amber-700 dark:text-amber-400">{currency(stats.expense, numberLocale)}</span></div>
-                <div className="flex justify-between gap-2"><span className="text-slate-500 dark:text-slate-400">{t("dashboard.payable")}</span><span className="font-medium text-red-600 dark:text-red-400">{currency(stats.payable, numberLocale)}</span></div>
+                {canEdit && (
+                  <div className="flex justify-between gap-2"><span className="text-slate-500 dark:text-slate-400">{t("dashboard.payable")}</span><span className="font-medium text-red-600 dark:text-red-400">{currency(stats.payable, numberLocale)}</span></div>
+                )}
               </div>
             </Card>
 
-            <Card title={t("dashboard.recentActivity")} action={<Link href="/report" className="text-xs text-brand-700 hover:underline dark:text-brand-400">{t("dashboard.seeAll")} →</Link>} className="min-w-0">
+            <Card title={t("dashboard.recentActivity")} action={canEdit ? <Link href="/report" className="text-xs text-brand-700 hover:underline dark:text-brand-400">{t("dashboard.seeAll")} →</Link> : undefined} className="min-w-0">
               {activities.length === 0 ? (
                 <div className="py-8 text-center text-sm text-slate-500">
                   <Activity className="mx-auto mb-2 size-8 text-slate-300 dark:text-slate-600" />

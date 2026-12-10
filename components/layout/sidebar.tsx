@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n/provider";
+import { useAuth } from "@/lib/auth-client";
 
 type Item = { href: string; labelKey: string; icon: LucideIcon };
 
@@ -54,6 +55,11 @@ export function Sidebar({
 }) {
   const pathname = usePathname();
   const { t } = useI18n();
+  const { canEdit } = useAuth();
+  // Viewers get operational menus only.
+  const visibleGroups = canEdit
+    ? groups
+    : groups.filter((group) => group.labelKey !== "nav.business");
 
   return (
     <aside
@@ -74,7 +80,7 @@ export function Sidebar({
       </div>
 
       <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
-        {groups.map((group) => (
+        {visibleGroups.map((group) => (
           <div key={group.labelKey}>
             <p className="mb-1.5 px-3 text-[10px] font-semibold tracking-widest text-slate-400 dark:text-slate-500">
               {t(group.labelKey)}

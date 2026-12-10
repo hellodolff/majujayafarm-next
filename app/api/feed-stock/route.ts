@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/db";
-import { requireUser } from "@/lib/server/auth";
+import { dataUserId, requireUser } from "@/lib/server/auth";
 import { stockState } from "@/lib/feed";
 import { errorMessage, num } from "@/lib/utils";
 
@@ -9,8 +9,9 @@ type Row = Record<string, unknown>;
 export async function GET() {
   try {
     const user = await requireUser();
+    const ownerId = await dataUserId(user);
 
-    const rows = await withUser(user.id, async (client) => {
+    const rows = await withUser(ownerId, async (client) => {
       const result = await client.query(
         `select
            i.id,
@@ -45,7 +46,7 @@ export async function GET() {
          where i.user_id = $1
            and i.category = 'feed'
          order by i.name asc`,
-        [user.id],
+        [ownerId],
       );
       return result.rows as Row[];
     });

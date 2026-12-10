@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { withUser } from "@/lib/db";
-import { requireUser } from "@/lib/server/auth";
+import { dataUserId, requireEditor } from "@/lib/server/auth";
 import * as M from "@/lib/metrics";
 import { errorMessage, num } from "@/lib/utils";
 
@@ -11,19 +11,20 @@ const sumBy = (rows: Row[], key: string) =>
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser();
+    const user = await requireEditor();
+    const ownerId = await dataUserId(user);
     const url = new URL(request.url);
     const batchId = url.searchParams.get("batchId") ?? undefined;
     const from = url.searchParams.get("from") ?? undefined;
     const to = url.searchParams.get("to") ?? undefined;
 
-    const raw = await withUser(user.id, async (client) => {
+    const raw = await withUser(ownerId, async (client) => {
       const query = async (
         table: string,
         dateColumn = "date",
         idColumn = "batch_id",
       ) => {
-        const values: unknown[] = [user.id];
+        const values: unknown[] = [ownerId];
         let sql = `select * from public.${table} where user_id = $1`;
         if (batchId) {
           values.push(batchId);
@@ -245,6 +246,9 @@ export async function GET(request: Request) {
     const message = errorMessage(error);
     if (message === "UNAUTHORIZED") {
       return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+    }
+    if (message === "FORBIDDEN") {
+      return NextResponse.json({ error: "Read-only account" }, { status: 403 });
     }
     return NextResponse.json({ error: message }, { status: 500 });
   }

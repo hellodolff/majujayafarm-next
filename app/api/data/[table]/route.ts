@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { resources, type Resource } from "@/lib/config/resources";
 import { withUser } from "@/lib/db";
-import { requireUser } from "@/lib/server/auth";
+import { dataUserId, requireEditor, requireUser } from "@/lib/server/auth";
 import { errorMessage } from "@/lib/utils";
 
 type Context = { params: Promise<{ table: string }> };
@@ -16,6 +16,9 @@ function fail(error: unknown) {
   const message = errorMessage(error);
   if (message === "UNAUTHORIZED") {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+  if (message === "FORBIDDEN") {
+    return NextResponse.json({ error: "Read-only account" }, { status: 403 });
   }
   if (message.startsWith("Unknown table")) {
     return NextResponse.json({ error: message }, { status: 404 });
@@ -40,6 +43,7 @@ function fail(error: unknown) {
 export async function GET(request: Request, context: Context) {
   try {
     const user = await requireUser();
+    const ownerId = await dataUserId(user);
     const { table } = await context.params;
     const config = resourceFor(table);
     const url = new URL(request.url);
@@ -51,8 +55,8 @@ export async function GET(request: Request, context: Context) {
         (column) => column.key === requested && column.format === "date",
       )?.key ?? null;
 
-    const rows = await withUser(user.id, async (client) => {
-      const values: unknown[] = [user.id];
+    const rows = await withUser(ownerId, async (client) => {
+      const values: unknown[] = [ownerId];
       let sql = `select * from public.${table} where user_id = $1`;
       if (from && dateField) {
         values.push(from);
@@ -75,7 +79,7 @@ export async function GET(request: Request, context: Context) {
 
 export async function POST(request: Request, context: Context) {
   try {
-    const user = await requireUser();
+    const user = await requireEditor();
     const { table } = await context.params;
     const config = resourceFor(table);
     const body = (await request.json()) as Record<string, unknown>;
@@ -104,7 +108,7 @@ export async function POST(request: Request, context: Context) {
 
 export async function PATCH(request: Request, context: Context) {
   try {
-    const user = await requireUser();
+    const user = await requireEditor();
     const { table } = await context.params;
     const config = resourceFor(table);
     const body = (await request.json()) as Record<string, unknown>;
@@ -156,7 +160,7 @@ export async function PATCH(request: Request, context: Context) {
 
 export async function DELETE(request: Request, context: Context) {
   try {
-    const user = await requireUser();
+    const user = await requireEditor();
     const { table } = await context.params;
     resourceFor(table);
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;

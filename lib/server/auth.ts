@@ -10,7 +10,8 @@ const SESSION_DAYS = Math.floor(SESSION_MAX_AGE / 86400);
 
 export interface AuthUser {
   id: string;
-  email: string;
+  username: string | null;
+  role: "owner" | "viewer";
 }
 
 export const hashToken = (token: string) =>
@@ -23,6 +24,7 @@ export async function hashPassword(password: string): Promise<string> {
 }
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  if (!stored) return false;
   const [salt, key] = stored.split(":");
   if (!salt || !key) return false;
   const derived = (await scrypt(password, salt, 64)) as Buffer;
@@ -54,7 +56,7 @@ export async function currentUser(): Promise<AuthUser | null> {
   const pool = getPool();
   if (!pool) return null;
   const { rows } = await pool.query(
-    `select u.id, u.email
+    `select u.id, coalesce(u.username, split_part(u.email, '@', 1)) as username, u.role
        from public.sessions s
        join public.users u on u.id = s.user_id
       where s.token_hash = $1 and s.expires_at > now()`,
@@ -67,4 +69,23 @@ export async function requireUser(): Promise<AuthUser> {
   const user = await currentUser();
   if (!user) throw new Error("UNAUTHORIZED");
   return user;
+}
+
+export async function requireEditor(): Promise<AuthUser> {
+  const user = await requireUser();
+  if (user.role !== "owner") throw new Error("FORBIDDEN");
+  return user;
+}
+
+// Viewers read the owner's data; owners read their own.
+export async function dataUserId(user: AuthUser): Promise<string> {
+  if (user.role === "owner") return user.id;
+  const configured = process.env.OWNER_USER_ID;
+  if (configured) return configured;
+  const pool = getPool();
+  if (!pool) throw new Error("DATABASE_URL is not configured");
+  const { rows } = await pool.query(
+    "select id from public.users where role = 'owner' order by created_at limit 1",
+  );
+  return rows[0]?.id ?? user.id;
 }

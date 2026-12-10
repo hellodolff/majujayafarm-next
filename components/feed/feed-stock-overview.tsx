@@ -11,6 +11,7 @@ import {
 import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { useI18n } from "@/lib/i18n/provider";
+import { useAuth } from "@/lib/auth-client";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
 import { Badge } from "@/components/ui/badge";
@@ -72,6 +73,7 @@ const toneFor = (state: "safe" | "low" | "empty") =>
 export function FeedStockOverview() {
   const configured = useDbStatus();
   const { t, locale } = useI18n();
+  const { canEdit } = useAuth();
   const numberLocale = locale === "id" ? "id-ID" : "en-US";
   const [data, setData] = useState<StockResponse>(empty);
   const [loading, setLoading] = useState(true);
@@ -136,13 +138,15 @@ export function FeedStockOverview() {
           icon={PackageX}
           tone="violet"
         />
-        <StatCard
-          label={t("fields.stockValue")}
-          value={currency(data.totals.total_value, numberLocale)}
-          sub={`${numberLabel(data.items.length, numberLocale)} ${t("sections.feedStock")}`}
-          icon={Wallet}
-          tone="blue"
-        />
+        {canEdit && (
+          <StatCard
+            label={t("fields.stockValue")}
+            value={currency(data.totals.total_value, numberLocale)}
+            sub={`${numberLabel(data.items.length, numberLocale)} ${t("sections.feedStock")}`}
+            icon={Wallet}
+            tone="blue"
+          />
+        )}
       </div>
 
       <Card title={t("sections.feedReady")}>
@@ -171,7 +175,9 @@ export function FeedStockOverview() {
                   <th className="whitespace-nowrap px-3 py-2 font-medium">{t("common.status")}</th>
                   <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.avgDailyUsage")}</th>
                   <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.daysCover")}</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.stockValue")}</th>
+                  {canEdit && (
+                    <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.stockValue")}</th>
+                  )}
                   <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.lastPurchase")}</th>
                 </tr>
               </thead>
@@ -226,14 +232,16 @@ export function FeedStockOverview() {
                           ? `${numberLabel(Math.floor(cover), numberLocale)} ${t("common.days")}`
                           : t("common.insufficientData")}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2.5">
-                        {currency(num(item.quantity) * num(item.unit_cost), numberLocale)}
-                      </td>
+                      {canEdit && (
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          {currency(num(item.quantity) * num(item.unit_cost), numberLocale)}
+                        </td>
+                      )}
                       <td className="whitespace-nowrap px-3 py-2.5 text-slate-500">
                         {item.last_purchase_date ? (
                           <span>
                             {dateLabel(item.last_purchase_date, locale)}
-                            {item.last_unit_price != null
+                            {canEdit && item.last_unit_price != null
                               ? ` · ${currency(item.last_unit_price, numberLocale)}/${item.unit || "kg"}`
                               : ""}
                           </span>

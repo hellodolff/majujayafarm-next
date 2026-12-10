@@ -5,6 +5,7 @@ import { Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { useI18n } from "@/lib/i18n/provider";
+import { useAuth } from "@/lib/auth-client";
 import { useToast } from "@/lib/i18n/toast-provider";
 import { resources, type Column, type Field } from "@/lib/config/resources";
 import { paymentState, remainingAmount, type PaymentState } from "@/lib/feed";
@@ -87,9 +88,17 @@ export function ResourceManager({
   if (!config) throw new Error(`Unknown resource: ${resourceKey}`);
 
   const configured = useDbStatus();
+  const { canEdit } = useAuth();
   const { t, locale } = useI18n();
   const { notify } = useToast();
   const numberLocale = locale === "id" ? "id-ID" : "en-US";
+  const readOnly = config.readOnly || !canEdit;
+  // Money columns are business data: viewers see quantities only.
+  const columns = canEdit
+    ? config.columns
+    : config.columns.filter(
+        (column) => column.format !== "currency" && column.format !== "remaining",
+      );
 
   const [rows, setRows] = useState<Row[]>([]);
   const [optionsByRef, setOptionsByRef] = useState<Record<string, Option[]>>({});
@@ -473,7 +482,7 @@ export function ResourceManager({
       filtered.map((row) => ({ ...row, age: rowAgeDays(row) ?? "" })) as Array<
         Record<string, unknown>
       >,
-      config.columns.map((column) => ({ key: column.key, label: t(column.labelKey) })),
+      columns.map((column) => ({ key: column.key, label: t(column.labelKey) })),
     );
     downloadCsv(`${resourceKey}-${new Date().toISOString().slice(0, 10)}.csv`, content);
   }
@@ -497,7 +506,7 @@ export function ResourceManager({
           <Download className="size-4" />
           {t("common.exportCsv")}
         </Button>
-        {!config.readOnly && (
+        {!readOnly && (
           <Button size="sm" onClick={() => openForm()}>
             <Plus className="size-4" />
             {t("common.add")}
@@ -515,12 +524,12 @@ export function ResourceManager({
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
               <tr>
-                {config.columns.map((column) => (
+                {columns.map((column) => (
                   <th key={column.key} className="whitespace-nowrap px-3 py-2 font-medium">
                     {t(column.labelKey)}
                   </th>
                 ))}
-                {!config.readOnly && (
+                {!readOnly && (
                   <th className="sticky right-0 z-10 whitespace-nowrap border-l border-slate-200 bg-white px-3 py-2 text-right font-medium dark:border-slate-800 dark:bg-slate-900">
                     {t("common.actions")}
                   </th>
@@ -530,12 +539,12 @@ export function ResourceManager({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {visible.map((row, index) => (
                 <tr key={String(row.id ?? index)} className="group hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                  {config.columns.map((column) => (
+                  {columns.map((column) => (
                     <td key={column.key} className="whitespace-nowrap px-3 py-2.5">
                       {renderCell(row, column)}
                     </td>
                   ))}
-                  {!config.readOnly && (
+                  {!readOnly && (
                     <td className="sticky right-0 z-10 whitespace-nowrap border-l border-slate-200 bg-white px-3 py-2.5 text-right group-hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:group-hover:bg-slate-800/40">
                       {isSystemRow(config.table, row) ? (
                         <Badge tone="slate">{t("common.auto")}</Badge>

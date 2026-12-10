@@ -53,7 +53,9 @@ export function toCsv(
   columns: Array<{ key: string; label: string }>,
 ): string {
   const escape = (value: unknown) => {
-    const text = value == null ? "" : String(value);
+    const raw = value == null ? "" : String(value);
+    // Stop spreadsheet apps running user-entered cells as formulas.
+    const text = typeof value === "string" && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   return [
