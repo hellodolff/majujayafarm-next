@@ -26,6 +26,9 @@ interface Form {
   potongan_bobot_kg: string;
   harga_per_kg: string;
   biaya_angkut: string;
+  payment_term: string;
+  due_date: string;
+  paid_amount: string;
   note: string;
 }
 
@@ -39,6 +42,9 @@ const blank = (): Form => ({
   potongan_bobot_kg: "0",
   harga_per_kg: "",
   biaya_angkut: "0",
+  payment_term: "cash",
+  due_date: "",
+  paid_amount: "",
   note: "",
 });
 
@@ -278,6 +284,25 @@ export function HarvestManager() {
             <Label>{t("fields.transportCost")}</Label>
             <Input type="number" min={0} step="any" value={form.biaya_angkut} onChange={(event) => set("biaya_angkut", event.target.value)} />
           </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <Label>{t("fields.paymentTerm")}</Label>
+              <Select value={form.payment_term} onChange={(event) => set("payment_term", event.target.value)}>
+                <option value="cash">{t("options.cash")}</option>
+                <option value="tempo">{t("options.tempo")}</option>
+              </Select>
+            </div>
+            <div>
+              <Label>{t("fields.dueDate")}</Label>
+              <Input type="date" value={form.due_date} onChange={(event) => set("due_date", event.target.value)} />
+            </div>
+          </div>
+          {form.payment_term === "tempo" && (
+            <div>
+              <Label>{t("fields.paidAmount")}</Label>
+              <Input type="number" min={0} step="any" value={form.paid_amount} onChange={(event) => set("paid_amount", event.target.value)} />
+            </div>
+          )}
           <div>
             <Label>{t("fields.notes")}</Label>
             <Textarea value={form.note} onChange={(event) => set("note", event.target.value)} />

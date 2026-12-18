@@ -30,16 +30,23 @@ export async function POST(request: Request) {
           throw new Error("Jumlah melebihi populasi tersedia");
         }
 
+        const paymentTerm = String(body.payment_term ?? "cash") === "tempo" ? "tempo" : "cash";
+        const dueDate = body.due_date ? String(body.due_date) : null;
+        const paidAmount = Math.max(0, num(body.paid_amount));
+        const netAmount = Math.max(gross - num(body.potongan_bobot_kg), 0) * price;
+        const paymentStatus = paymentTerm === "cash" || paidAmount >= netAmount ? "paid" : paidAmount > 0 ? "partial" : "unpaid";
+
         const result = await client.query(
           `insert into public.harvests (
              user_id, batch_id, date, birds, live_weight_kg, dasar_bobot,
              buyer_id, potongan_bobot_kg, harga_per_kg, biaya_angkut,
-             harvest_cost, note
-           ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+             harvest_cost, note, payment_term, due_date, paid_amount, payment_status
+           ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) returning *`,
           [
             user.id, batchId, date, birds, gross, basis,
             body.buyer_id || null, num(body.potongan_bobot_kg), price,
             num(body.biaya_angkut), num(body.harvest_cost), body.note ?? null,
+            paymentTerm, dueDate, paidAmount, paymentStatus,
           ],
         );
 

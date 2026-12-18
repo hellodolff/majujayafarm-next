@@ -225,6 +225,10 @@ export const resources: Record<string, Resource> = {
         reference: ref("partners"),
         filterRoles: ["buyer", "both"],
       }),
+      field("payment_term", "fields.paymentTerm", "select", { options: options("cash", "tempo"), required: true }),
+      field("due_date", "fields.dueDate", "date"),
+      field("paid_amount", "fields.paidAmount", "number"),
+      field("payment_status", "fields.paymentStatus", "select", { options: options("unpaid", "partial", "paid") }),
       field("notes", "fields.notes", "textarea"),
     ],
     columns: [
@@ -233,6 +237,8 @@ export const resources: Record<string, Resource> = {
       col("quantity", "fields.quantityKg", "number"),
       col("price_per_kg", "fields.pricePerKg", "currency"),
       col("buyer_id", "fields.buyer", "status"),
+      col("payment_term", "fields.paymentTerm", "status"),
+      col("payment_status", "fields.paymentStatus", "status"),
     ],
   },
   vaccination_schedules: {
@@ -674,6 +680,10 @@ export const resources: Record<string, Resource> = {
       field("harga_per_kg", "fields.pricePerKg", "number", { required: true }),
       field("net_weight_preview", "fields.netWeightAndAmount", "preview"),
       field("biaya_angkut", "fields.transportCost", "number"),
+      field("payment_term", "fields.paymentTerm", "select", { options: options("cash", "tempo"), required: true }),
+      field("due_date", "fields.dueDate", "date"),
+      field("paid_amount", "fields.paidAmount", "number"),
+      field("payment_status", "fields.paymentStatus", "select", { options: options("unpaid", "partial", "paid") }),
       field("note", "fields.notes", "textarea"),
     ],
     columns: [
