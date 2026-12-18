@@ -484,6 +484,10 @@ export const resources: Record<string, Resource> = {
       field("amount", "fields.amount", "number", { required: true }),
       field("partner_id", "fields.partner", "select", { reference: ref("partners") }),
       field("wallet_id", "fields.wallet", "select", { reference: ref("wallets") }),
+      field("payment_term", "fields.paymentTerm", "select", { options: options("cash", "tempo"), required: true }),
+      field("due_date", "fields.dueDate", "date"),
+      field("paid_amount", "fields.paidAmount", "number"),
+      field("payment_status", "fields.paymentStatus", "select", { options: options("unpaid", "partial", "paid") }),
     ],
     columns: [
       col("date", "fields.date", "date"),
@@ -491,6 +495,8 @@ export const resources: Record<string, Resource> = {
       col("description", "fields.description"),
       col("amount", "fields.amount", "currency"),
       col("partner_id", "fields.partner", "status"),
+      col("payment_term", "fields.paymentTerm", "status"),
+      col("payment_status", "fields.paymentStatus", "status"),
     ],
   },
   batch_costs: {
