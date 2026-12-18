@@ -159,8 +159,9 @@ export function ResourceManager({
     void Promise.all(
       [...specs.entries()].map(async ([key, spec]) => {
         try {
+          const cols = [...new Set(["id", spec.labelColumn, "type", "name", "code"])].join(",");
           const items = await apiFetch<Array<Record<string, unknown>>>(
-            `/api/data/${spec.table}`,
+            `/api/data/${spec.table}?fields=${encodeURIComponent(cols)}`,
           );
           return [
             key,

@@ -3,6 +3,13 @@ import { withUser } from "@/lib/db";
 import { requireEditor } from "@/lib/server/auth";
 import { errorMessage, num } from "@/lib/utils";
 
+function bustOwnerCache(ownerId: string) {
+  const g = globalThis as unknown as { __mjjDataCache?: Map<string, { at: number; data: unknown }> };
+  const cache = g.__mjjDataCache;
+  if (!cache) return;
+  for (const k of cache.keys()) if (k.startsWith(`${ownerId}:`)) cache.delete(k);
+}
+
 export async function POST(request: Request) {
   try {
     const user = await requireEditor();
@@ -56,6 +63,7 @@ export async function POST(request: Request) {
       typeof body.reason === "string" ? body.reason : undefined,
     );
 
+    bustOwnerCache(user.id);
     return NextResponse.json(harvest, { status: 201 });
   } catch (cause) {
     const message = errorMessage(cause);

@@ -6,6 +6,21 @@ import { errorMessage } from "@/lib/utils";
 
 type Context = { params: Promise<{ table: string }> };
 
+type CacheEntry = { at: number; data: unknown };
+const g = globalThis as unknown as { __mjjDataCache?: Map<string, CacheEntry> };
+const dataCache = g.__mjjDataCache ?? (g.__mjjDataCache = new Map<string, CacheEntry>());
+const TTL_MS = 30_000;
+
+function cacheKey(ownerId: string, table: string, url: string) {
+  const u = new URL(url);
+  return `${ownerId}:${table}:${u.searchParams.toString()}`;
+}
+function bustTable(ownerId: string, _table: string) {
+  // Mutations can affect derived tables (stock, ledger, metrics); clear owner cache.
+  const prefix = `${ownerId}:`;
+  for (const k of dataCache.keys()) if (k.startsWith(prefix)) dataCache.delete(k);
+}
+
 function resourceFor(table: string): Resource {
   const config = Object.values(resources).find((item) => item.table === table);
   if (!config) throw new Error(`Unknown table: ${table}`);
@@ -55,9 +70,21 @@ export async function GET(request: Request, context: Context) {
         (column) => column.key === requested && column.format === "date",
       )?.key ?? null;
 
+    const key = cacheKey(ownerId, table, request.url);
+    const hit = dataCache.get(key);
+    if (hit && Date.now() - hit.at < TTL_MS) {
+      return NextResponse.json(hit.data, { headers: { "x-cache": "HIT", "Cache-Control": "private, max-age=15" } });
+    }
+
+    const fieldsParam = url.searchParams.get("fields");
+    const safeFields = fieldsParam
+      ? fieldsParam.split(",").map((s) => s.trim()).filter((s) => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(s))
+      : null;
+    const selectCols = safeFields?.length ? [...new Set(["id", ...safeFields])].join(", ") : "*";
+
     const rows = await withUser(ownerId, async (client) => {
       const values: unknown[] = [ownerId];
-      let sql = `select * from public.${table} where user_id = $1`;
+      let sql = `select ${selectCols} from public.${table} where user_id = $1`;
       if (from && dateField) {
         values.push(from);
         sql += ` and ${dateField} >= $${values.length}`;
@@ -71,7 +98,8 @@ export async function GET(request: Request, context: Context) {
       return result.rows;
     });
 
-    return NextResponse.json(rows);
+    dataCache.set(key, { at: Date.now(), data: rows });
+    return NextResponse.json(rows, { headers: { "x-cache": "MISS", "Cache-Control": "private, max-age=15" } });
   } catch (error) {
     return fail(error);
   }
@@ -100,6 +128,7 @@ export async function POST(request: Request, context: Context) {
       );
       return result.rows;
     }, reason);
+    bustTable(user.id, table);
     return NextResponse.json(rows[0], { status: 201 });
   } catch (error) {
     return fail(error);
@@ -152,6 +181,7 @@ export async function PATCH(request: Request, context: Context) {
       }
       return NextResponse.json({ error: "Record not found" }, { status: 404 });
     }
+    bustTable(user.id, table);
     return NextResponse.json(rows[0]);
   } catch (error) {
     return fail(error);
@@ -194,6 +224,7 @@ export async function DELETE(request: Request, context: Context) {
       }
       return NextResponse.json({ error: "Record not found" }, { status: 404 });
     }
+    bustTable(user.id, table);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return fail(error);
