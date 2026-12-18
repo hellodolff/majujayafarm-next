@@ -1,4 +1,4 @@
-﻿-- Accounts receivable fields for harvest sales (piutang hasil panen)
+-- Accounts receivable fields for harvest sales (piutang hasil panen)
 ALTER TABLE harvest_sales ADD COLUMN IF NOT EXISTS payment_term TEXT NOT NULL DEFAULT 'cash';
 ALTER TABLE harvest_sales ADD COLUMN IF NOT EXISTS due_date DATE;
 ALTER TABLE harvest_sales ADD COLUMN IF NOT EXISTS paid_amount NUMERIC NOT NULL DEFAULT 0;

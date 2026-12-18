@@ -1,4 +1,4 @@
-﻿-- Accounts payable fields for general expenses (hutang ke pekerja/orang)
+-- Accounts payable fields for general expenses (hutang ke pekerja/orang)
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS payment_term TEXT NOT NULL DEFAULT 'cash';
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS due_date DATE;
 ALTER TABLE expenses ADD COLUMN IF NOT EXISTS paid_amount NUMERIC NOT NULL DEFAULT 0;

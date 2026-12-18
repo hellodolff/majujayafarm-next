@@ -1,4 +1,4 @@
-﻿-- Accounts receivable fields for sales (AR / piutang)
+-- Accounts receivable fields for sales (AR / piutang)
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_term TEXT NOT NULL DEFAULT 'cash';
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS due_date DATE;
 ALTER TABLE sales ADD COLUMN IF NOT EXISTS paid_amount NUMERIC NOT NULL DEFAULT 0;
