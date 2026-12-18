@@ -4,7 +4,7 @@
  *  - Navigation: network-first, fall back to cached shell / offline page.
  *  - Static assets (icons, manifest, fonts, images): stale-while-revalidate.
  */
-const CACHE = "majujayafarm-pwa-v1";
+const CACHE = "majujayafarm-pwa-v2";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [
   OFFLINE_URL,
