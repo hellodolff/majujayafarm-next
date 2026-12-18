@@ -15,9 +15,9 @@ import { useAuth } from "@/lib/auth-client";
 import { Card } from "@/components/ui/card";
 import { StatCard } from "@/components/ui/stat-card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/field";
+import { Input, Select } from "@/components/ui/field";
 import { ErrorBanner, Loading, SetupNotice } from "@/components/ui/states";
-import { daysCover, stockState } from "@/lib/feed";
+import { daysCover, formatKgSak, kgToSak, stockState } from "@/lib/feed";
 import {
   currency,
   dateLabel,
@@ -79,6 +79,9 @@ export function FeedStockOverview() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [sortKey, setSortKey] = useState("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
   useEffect(() => {
     if (configured !== true) {
@@ -99,15 +102,29 @@ export function FeedStockOverview() {
 
   const items = useMemo(() => {
     const term = query.trim().toLowerCase();
-    const rows = term
-      ? data.items.filter((item) => item.name.toLowerCase().includes(term))
-      : data.items;
-    return [...rows].sort((a, b) => {
-      const rank = { empty: 0, low: 1, safe: 2 };
-      const diff = rank[stockState(a.quantity, a.min_quantity)] - rank[stockState(b.quantity, b.min_quantity)];
-      return diff !== 0 ? diff : a.name.localeCompare(b.name);
+    const rows = data.items.filter((item) => {
+      if (term && !item.name.toLowerCase().includes(term)) return false;
+      if (statusFilter && stockState(item.quantity, item.min_quantity) !== statusFilter) return false;
+      return true;
     });
-  }, [data.items, query]);
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...rows].sort((a, b) => {
+      const v = (it: StockItem) => {
+        if (sortKey === "name") return it.name;
+        if (sortKey === "quantity") return it.quantity;
+        if (sortKey === "min_quantity") return it.min_quantity;
+        if (sortKey === "status") return ({ empty: 0, low: 1, safe: 2 } as const)[stockState(it.quantity, it.min_quantity)];
+        if (sortKey === "avg_daily_usage") return it.avg_daily_usage;
+        if (sortKey === "days_cover") return it.sample_days >= 3 ? daysCover(it.quantity, it.avg_daily_usage) ?? -1 : -1;
+        if (sortKey === "stock_value") return it.quantity * it.unit_cost;
+        if (sortKey === "last_purchase_date") return it.last_purchase_date ?? "";
+        return it.name;
+      };
+      const av = v(a); const bv = v(b);
+      if (typeof av === "number" && typeof bv === "number") return (av - bv) * dir;
+      return String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" }) * dir;
+    });
+  }, [data.items, query, statusFilter, sortKey, sortDir]);
 
   if (configured === null) return <Loading />;
   if (!configured) return <SetupNotice />;
@@ -150,14 +167,22 @@ export function FeedStockOverview() {
       </div>
 
       <Card title={t("sections.feedReady")}>
-        <div className="relative mb-3 max-w-sm">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            className="pl-9"
-            placeholder={t("common.search")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-56 max-w-sm flex-1">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              className="pl-9"
+              placeholder={t("common.search")}
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </div>
+          <Select className="w-auto min-w-36" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">{t("common.all")} {t("common.status")}</option>
+            <option value="safe">{t("options.safe")}</option>
+            <option value="low">{t("options.low")}</option>
+            <option value="empty">{t("options.empty")}</option>
+          </Select>
         </div>
 
         {loading ? (
@@ -169,16 +194,23 @@ export function FeedStockOverview() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 text-xs uppercase text-slate-500 dark:border-slate-800">
                 <tr>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.name")}</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.quantity")}</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.minQuantity")}</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t("common.status")}</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.avgDailyUsage")}</th>
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.daysCover")}</th>
-                  {canEdit && (
-                    <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.stockValue")}</th>
-                  )}
-                  <th className="whitespace-nowrap px-3 py-2 font-medium">{t("fields.lastPurchase")}</th>
+                  {([
+                    ["name", t("fields.name")],
+                    ["quantity", t("fields.quantity")],
+                    ["min_quantity", t("fields.minQuantity")],
+                    ["status", t("common.status")],
+                    ["avg_daily_usage", t("fields.avgDailyUsage")],
+                    ["days_cover", t("fields.daysCover")],
+                    ...(canEdit ? [["stock_value", t("fields.stockValue")]] : []),
+                    ["last_purchase_date", t("fields.lastPurchase")],
+                  ] as const).map(([key, label]) => (
+                    <th key={key} className="whitespace-nowrap px-3 py-2 font-medium">
+                      <button type="button" className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white" onClick={() => { if (sortKey === key) setSortDir((d) => d === "asc" ? "desc" : "asc"); else { setSortKey(key); setSortDir("asc"); } }}>
+                        {label}
+                        <span className="text-[10px]">{sortKey === key ? (sortDir === "asc" ? "▲" : "▼") : "↕"}</span>
+                      </button>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -201,7 +233,9 @@ export function FeedStockOverview() {
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
                         <div className="font-semibold">
-                          {numberLabel(item.quantity, numberLocale)} {item.unit}
+                          {item.unit.toLowerCase() === "kg"
+                            ? formatKgSak(item.quantity, numberLocale)
+                            : `${numberLabel(item.quantity, numberLocale)} ${item.unit}`}
                         </div>
                         <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
                           <div
@@ -217,7 +251,9 @@ export function FeedStockOverview() {
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5 text-slate-500">
-                        {numberLabel(item.min_quantity, numberLocale)} {item.unit}
+                        {item.unit.toLowerCase() === "kg"
+                          ? formatKgSak(item.min_quantity, numberLocale)
+                          : `${numberLabel(item.min_quantity, numberLocale)} ${item.unit}`}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2.5">
                         <Badge tone={toneFor(state)}>{t(`options.${state}`)}</Badge>

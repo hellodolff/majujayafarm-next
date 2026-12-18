@@ -2,6 +2,23 @@
 // The database keeps the source of truth; these helpers only format and
 // classify what the database already calculated.
 
+export const SAK_KG = 50;
+
+export function kgToSak(kg: unknown): number {
+  return toNumber(kg) / SAK_KG;
+}
+
+export function sakToKg(sak: unknown): number {
+  return toNumber(sak) * SAK_KG;
+}
+
+export function formatKgSak(value: unknown, locale = "id-ID"): string {
+  const kg = toNumber(value);
+  const sak = kg / SAK_KG;
+  const fmt = (n: number, max = 2) => new Intl.NumberFormat(locale, { maximumFractionDigits: max }).format(n);
+  return `${fmt(kg)} kg (${fmt(sak, 2)} sak)`;
+}
+
 export type PaymentState = "unpaid" | "partial" | "paid" | "overdue";
 export type StockState = "empty" | "low" | "safe";
 

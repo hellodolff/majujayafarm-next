@@ -26,13 +26,13 @@ export function ModulePage({
       </header>
       <TabBar tabs={tabs} active={active} onChange={setActive} />
       {active === "harvest_sales" ? (
-        <ResourceManager resourceKey="harvests" />
+        <ResourceManager key="harvests" resourceKey="harvests" />
       ) : active === "feed_stock" ? (
         <FeedStockOverview />
       ) : active === "feed_purchases" ? (
         <FeedPurchaseManager />
       ) : (
-        active && <ResourceManager resourceKey={active} />
+        active && <ResourceManager key={active} resourceKey={active} />
       )}
     </>
   );

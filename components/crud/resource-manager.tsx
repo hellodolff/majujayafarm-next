@@ -24,6 +24,7 @@ import {
   numberLabel,
   toCsv,
 } from "@/lib/utils";
+import { formatKgSak, SAK_KG } from "@/lib/feed";
 
 type Row = Record<string, unknown>;
 type Option = { value: string; label: string; role?: string };
@@ -105,10 +106,16 @@ export function ResourceManager({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [sortKey, setSortKey] = useState(config.sort ?? "created_at");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">(config.sort ? "asc" : "desc");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
+  const [qtyUnit, setQtyUnit] = useState<"kg" | "sak">("kg");
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -130,6 +137,10 @@ export function ResourceManager({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setPage(0);
+  }, [query, statusFilter, dateFrom, dateTo, sortKey, sortDir, resourceKey]);
 
   useEffect(() => {
     if (configured !== true) return;
@@ -191,15 +202,38 @@ export function ResourceManager({
     });
   }, [formOpen, editing, optionsByRef, config.fields]);
 
+  const statusCol = columns.find((c) => c.format === "status")?.key;
+  const dateCol = columns.find((c) => c.format === "date")?.key;
+
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
-    if (!term) return rows;
-    return rows.filter((row) =>
-      Object.values(row).some((value) =>
-        String(value ?? "").toLowerCase().includes(term),
-      ),
-    );
-  }, [rows, query]);
+    let list = rows.filter((row) => {
+      if (term && !Object.values(row).some((value) => String(value ?? "").toLowerCase().includes(term))) return false;
+      if (statusFilter && statusCol && String(row[statusCol] ?? "") !== statusFilter) return false;
+      if (dateFrom && dateCol && String(row[dateCol] ?? "").slice(0, 10) < dateFrom) return false;
+      if (dateTo && dateCol && String(row[dateTo] ?? "").slice(0, 10) > dateTo) return false;
+      return true;
+    });
+    const dir = sortDir === "asc" ? 1 : -1;
+    const val = (row: Row, key: string) => {
+      if (key === "age") return rowAgeDays(row);
+      if (key === "remaining") return remainingAmount(row.total, row.paid_amount);
+      return row[key];
+    };
+    list = [...list].sort((a, b) => {
+      const av = val(a, sortKey);
+      const bv = val(b, sortKey);
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      const an = Number(av); const bn = Number(bv);
+      const aNum = typeof av !== "boolean" && String(av).trim() !== "" && Number.isFinite(an);
+      const bNum = typeof bv !== "boolean" && String(bv).trim() !== "" && Number.isFinite(bn);
+      if (aNum && bNum) return (an - bn) * dir;
+      return String(av).localeCompare(String(bv), undefined, { numeric: true, sensitivity: "base" }) * dir;
+    });
+    return list;
+  }, [rows, query, statusFilter, statusCol, dateFrom, dateTo, dateCol, sortKey, sortDir]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
@@ -210,6 +244,7 @@ export function ResourceManager({
   function openForm(row?: Row) {
     const today = todayInputDate();
     setEditing(row ?? null);
+    setQtyUnit("kg");
     setForm(
       Object.fromEntries(
         config.fields.map((f) => {
@@ -296,7 +331,8 @@ export function ResourceManager({
     }
     if (field.kind === "preview") {
       if (field.key === "purchase_total_preview") {
-        const quantity = num(form.quantity ?? "0");
+        const rawQty = num(form.quantity ?? "0");
+        const quantity = qtyUnit === "sak" ? rawQty * SAK_KG : rawQty;
         const unitPrice = num(form.unit_price ?? "0");
         const total = quantity * unitPrice;
         return (
@@ -308,7 +344,7 @@ export function ResourceManager({
               </span>
             </div>
             <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-              {numberLabel(quantity, numberLocale)} × {currency(unitPrice, numberLocale)}.
+              {numberLabel(quantity, numberLocale)} kg ({numberLabel(quantity / SAK_KG, numberLocale)} sak) x {currency(unitPrice, numberLocale)}/kg.
             </p>
           </div>
         );
@@ -342,6 +378,34 @@ export function ResourceManager({
         />
       );
     }
+    const isFeedKg =
+      field.kind === "number" &&
+      (["_kg"].some((s) => field.key.endsWith(s)) ||
+        (["feed_purchases", "inventory_items"].includes(config.table) && field.key === "quantity" && String(form.unit ?? "").toLowerCase() === "kg") ||
+        (config.table === "feed_purchases" && field.key === "quantity"));
+    if (isFeedKg) {
+      const raw = form[field.key] ?? "";
+      const kg = raw === "" ? 0 : (qtyUnit === "sak" ? num(raw) * SAK_KG : num(raw));
+      return (
+        <div className="space-y-1">
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              step="any"
+              value={raw}
+              onChange={(event) => updateField(field, event.target.value)}
+            />
+            <Select value={qtyUnit} onChange={(e) => setQtyUnit(e.target.value as "kg" | "sak")} className="w-24">
+              <option value="kg">kg</option>
+              <option value="sak">sak</option>
+            </Select>
+          </div>
+          <p className="text-[10px] text-slate-400">
+            = {numberLabel(kg, numberLocale)} kg ({numberLabel(kg / SAK_KG, numberLocale)} sak) · 1 sak = 50 kg
+          </p>
+        </div>
+      );
+    }
     return (
       <Input
         type={field.kind === "number" ? "number" : field.kind === "date" ? "date" : "text"}
@@ -351,6 +415,11 @@ export function ResourceManager({
       />
     );
   }
+
+  const feedKgField = (f: Field) =>
+    (["feed_records", "feed_consumption"].includes(config.table) && /_kg$/.test(f.key)) ||
+    (config.table === "feed_purchases" && f.key === "quantity") ||
+    (config.table === "inventory_items" && f.key === "quantity" && String(form.unit ?? "").toLowerCase() === "kg");
 
   async function save() {
     if (configured !== true) return;
@@ -371,8 +440,10 @@ export function ResourceManager({
         return;
       }
       const raw = String(form[f.key] ?? "");
-      if (f.kind === "number") payload[f.key] = raw === "" ? 0 : num(raw);
-      else if (raw === "" && (f.reference || f.kind === "select" || f.kind === "date"))
+      if (f.kind === "number") {
+        const n = raw === "" ? 0 : num(raw);
+        payload[f.key] = feedKgField(f) && qtyUnit === "sak" ? n * SAK_KG : n;
+      } else if (raw === "" && (f.reference || f.kind === "select" || f.kind === "date"))
         payload[f.key] = null;
       else payload[f.key] = raw;
     });
@@ -449,7 +520,13 @@ export function ResourceManager({
       return <span className="text-slate-400">-</span>;
     if (column.format === "currency") return currency(value, numberLocale);
     if (column.format === "date") return dateLabel(value, locale);
-    if (column.format === "number") return numberLabel(value, numberLocale);
+    if (column.format === "number") {
+      const unitKg = String(row.unit ?? "").toLowerCase() === "kg";
+      const feedTables = ["feed_consumption", "feed_records", "feed_purchases", "inventory_items", "goods_movements", "stock_history"];
+      const feedQty = feedTables.includes(config.table) && (/_kg$/.test(column.key) || column.key === "quantity" || column.key === "change_qty" || column.key === "balance" || column.key === "min_quantity" || column.key === "avg_daily_usage");
+      if (feedQty && (unitKg || /_kg$/.test(column.key) || ["feed_consumption", "feed_records"].includes(config.table))) return formatKgSak(value, numberLocale);
+      return numberLabel(value, numberLocale);
+    }
     if (column.format === "status") {
       const field = config.fields.find((f) => f.key === column.key);
       if (field?.options) {
@@ -490,6 +567,18 @@ export function ResourceManager({
   if (configured === null) return <Loading />;
   if (!configured) return <SetupNotice />;
 
+  const statusOptions = statusCol
+    ? Array.from(new Set(rows.map((r) => String(r[statusCol] ?? "")).filter(Boolean)))
+    : [];
+
+  function statusLabel(value: string) {
+    const field = config.fields.find((f) => f.key === statusCol);
+    const option = field?.options?.find((o) => o.value === value);
+    if (option) return t(option.labelKey);
+    const translated = t(`options.${value}`);
+    return translated === `options.${value}` ? value : translated;
+  }
+
   return (
     <Card>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -502,6 +591,20 @@ export function ResourceManager({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
+        {statusCol && statusOptions.length > 0 && (
+          <Select className="w-auto min-w-36" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <option value="">{t("common.all")} {t("common.status")}</option>
+            {statusOptions.map((v) => (
+              <option key={v} value={v}>{statusLabel(v)}</option>
+            ))}
+          </Select>
+        )}
+        {dateCol && (
+          <>
+            <Input type="date" className="w-auto" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
+            <Input type="date" className="w-auto" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
+          </>
+        )}
         <Button variant="secondary" size="sm" onClick={exportCsv}>
           <Download className="size-4" />
           {t("common.exportCsv")}
@@ -526,7 +629,17 @@ export function ResourceManager({
               <tr>
                 {columns.map((column) => (
                   <th key={column.key} className="whitespace-nowrap px-3 py-2 font-medium">
-                    {t(column.labelKey)}
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1 hover:text-slate-900 dark:hover:text-white"
+                      onClick={() => {
+                        if (sortKey === column.key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+                        else { setSortKey(column.key); setSortDir("asc"); }
+                      }}
+                    >
+                      {t(column.labelKey)}
+                      <span className="text-[10px]">{sortKey === column.key ? (sortDir === "asc" ? "▲" : "▼") : "↕"}</span>
+                    </button>
                   </th>
                 ))}
                 {!readOnly && (

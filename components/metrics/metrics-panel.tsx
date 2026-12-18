@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { useDbStatus } from "@/lib/use-db-status";
 import { useI18n } from "@/lib/i18n/provider";
@@ -40,6 +41,7 @@ export function MetricsPanel() {
   const { canEdit } = useAuth();
   const configured = useDbStatus();
   const numberLocale = locale === "id" ? "id-ID" : "en-US";
+  const [open, setOpen] = useState(false);
   const [batches, setBatches] = useState<Array<{ id: string; code: string }>>([]);
   const [batchId, setBatchId] = useState("");
   const [from, setFrom] = useState("");
@@ -49,11 +51,11 @@ export function MetricsPanel() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (configured !== true) return;
+    if (configured !== true || !open) return;
     void apiFetch<Array<{ id: string; code: string }>>("/api/data/batches")
       .then(setBatches)
       .catch(() => setBatches([]));
-  }, [configured]);
+  }, [configured, open]);
 
   const load = useCallback(async () => {
     if (configured !== true) return;
@@ -73,8 +75,8 @@ export function MetricsPanel() {
   }, [configured, batchId, from, to]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (open) void load();
+  }, [open, load]);
 
   if (configured !== true) return null;
 
@@ -101,71 +103,79 @@ export function MetricsPanel() {
     <Card
       title={t("metrics.title")}
       action={
-        data ? (
-          <span className="text-xs text-slate-400">
-            {t("metrics.asOf")} {dateLabel(data.generatedAt, locale)}
-          </span>
-        ) : null
+        <Button variant="secondary" size="sm" onClick={() => setOpen((v) => !v)}>
+          {open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          {open ? t("common.close") : t("common.open")}
+        </Button>
       }
     >
-      <div className="mb-4 grid gap-3 sm:grid-cols-4">
-        <div>
-          <Label>{t("fields.batch")}</Label>
-          <Select value={batchId} onChange={(event) => setBatchId(event.target.value)}>
-            <option value="">{t("common.all")}</option>
-            {batches.map((batch) => (
-              <option key={batch.id} value={batch.id}>{batch.code}</option>
-            ))}
-          </Select>
-        </div>
-        <div>
-          <Label>{t("common.from")}</Label>
-          <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-        </div>
-        <div>
-          <Label>{t("common.to")}</Label>
-          <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-        </div>
-        <div className="flex items-end">
-          <Button variant="secondary" onClick={() => void load()} disabled={loading}>
-            {t("common.apply")}
-          </Button>
-        </div>
-      </div>
-
-      {error && <ErrorBanner message={error} />}
-      {loading && !data ? (
-        <Loading />
-      ) : data ? (
+      {!open ? (
+        <p className="text-xs text-slate-500">{t("metrics.definition")}</p>
+      ) : (
         <>
-          <p className="mb-3 text-xs text-slate-500">{t("metrics.definition")}</p>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {visibleKeys.map((key) => {
-              const metric = data.metrics[key];
-              if (!metric) return null;
-              return (
-                <div
-                  key={key}
-                  className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40"
-                >
-                  <p className="text-xs text-slate-500">{t(`metrics.${key}`)}</p>
-                  <p className="mt-1 text-sm font-semibold">{display(key, metric)}</p>
-                  <div className="mt-1">
-                    <Badge tone={metric.status === "ok" ? "green" : metric.status === "invalid" ? "red" : "amber"}>
-                      {metric.status === "ok"
-                        ? t("common.ok")
-                        : metric.status === "invalid"
-                          ? t("common.invalid")
-                          : t("common.insufficientData")}
-                    </Badge>
-                  </div>
-                  {metric.note && <p className="mt-1 text-[10px] text-slate-400">{metric.note}</p>}
-                </div>
-              );
-            })}
+          <div className="mb-4 grid gap-3 sm:grid-cols-4">
+            <div>
+              <Label>{t("fields.batch")}</Label>
+              <Select value={batchId} onChange={(event) => setBatchId(event.target.value)}>
+                <option value="">{t("common.all")}</option>
+                {batches.map((batch) => (
+                  <option key={batch.id} value={batch.id}>{batch.code}</option>
+                ))}
+              </Select>
+            </div>
+            <div>
+              <Label>{t("common.from")}</Label>
+              <Input type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+            </div>
+            <div>
+              <Label>{t("common.to")}</Label>
+              <Input type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+            </div>
+            <div className="flex items-end">
+              <Button variant="secondary" onClick={() => void load()} disabled={loading}>
+                {t("common.apply")}
+              </Button>
+            </div>
           </div>
+
+          {error && <ErrorBanner message={error} />}
+          {loading && !data ? (
+            <Loading />
+          ) : data ? (
+            <>
+              <p className="mb-3 text-xs text-slate-500">
+                {t("metrics.definition")}
+                {data.generatedAt ? ` · ${t("metrics.asOf")} ${dateLabel(data.generatedAt, locale)}` : ""}
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {visibleKeys.map((key) => {
+                  const metric = data.metrics[key];
+                  if (!metric) return null;
+                  return (
+                    <div
+                      key={key}
+                      className="rounded-lg border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/40"
+                    >
+                      <p className="text-xs text-slate-500">{t(`metrics.${key}`)}</p>
+                      <p className="mt-1 text-sm font-semibold">{display(key, metric)}</p>
+                      <div className="mt-1">
+                        <Badge tone={metric.status === "ok" ? "green" : metric.status === "invalid" ? "red" : "amber"}>
+                          {metric.status === "ok"
+                            ? t("common.ok")
+                            : metric.status === "invalid"
+                              ? t("common.invalid")
+                              : t("common.insufficientData")}
+                        </Badge>
+                      </div>
+                      {metric.note && <p className="mt-1 text-[10px] text-slate-400">{metric.note}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
         </>
-      ) : null}
+      )}
     </Card>
   );
 }

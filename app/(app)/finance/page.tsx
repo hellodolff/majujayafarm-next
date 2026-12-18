@@ -29,6 +29,7 @@ import { TabBar } from "@/components/ui/tab-bar";
 import { ResourceManager } from "@/components/crud/resource-manager";
 import { MetricsPanel } from "@/components/metrics/metrics-panel";
 import { PayablesPanel } from "@/components/finance/payables-panel";
+import { ReceivablesPanel } from "@/components/finance/receivables-panel";
 import { ErrorBanner, Loading, SetupNotice } from "@/components/ui/states";
 import { compactNumber, currency, dateLabel, errorMessage, monthKey, num, numberLabel, sum } from "@/lib/utils";
 import type {
@@ -327,6 +328,7 @@ export default function FinancePage() {
             </Card>
 
             <PayablesPanel refreshKey={refreshKey} onMutate={handleMutate} />
+            <ReceivablesPanel refreshKey={refreshKey} onMutate={handleMutate} />
           </div>
 
           <Card title={t("finance.cashflow")}>

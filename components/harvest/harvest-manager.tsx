@@ -56,6 +56,9 @@ export function HarvestManager() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [sortKey, setSortKey] = useState<string>("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
   const load = useCallback(async () => {
     if (configured !== true) {
@@ -117,6 +120,21 @@ export function HarvestManager() {
     }
   }
 
+  const filtered = [...rows]
+    .filter((row) => {
+      const q = query.trim().toLowerCase();
+      if (!q) return true;
+      const batch = batches.find((b) => b.id === row.batch_id)?.code ?? "";
+      return [row.date, batch, row.birds, row.live_weight_kg, row.net_weight_kg, row.net_amount].some((v) => String(v ?? "").toLowerCase().includes(q));
+    })
+    .sort((a, b) => {
+      const dir = sortDir === "asc" ? 1 : -1;
+      const av = (a as any)[sortKey]; const bv = (b as any)[sortKey];
+      const an = Number(av); const bn = Number(bv);
+      if (Number.isFinite(an) && Number.isFinite(bn) && String(av ?? "").trim() !== "" && String(bv ?? "").trim() !== "") return (an - bn) * dir;
+      return String(av ?? "").localeCompare(String(bv ?? ""), undefined, { numeric: true, sensitivity: "base" }) * dir;
+    });
+
   if (configured === null) return <Loading />;
   if (!configured) return <SetupNotice />;
 
@@ -138,9 +156,20 @@ export function HarvestManager() {
       }
     >
       {error && <ErrorBanner message={error} />}
+      <div className="mb-3 flex flex-wrap gap-2">
+        <Input className="max-w-xs" placeholder={t("common.search")} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Select className="w-auto" value={sortKey} onChange={(e) => setSortKey(e.target.value)}>
+          <option value="date">{t("fields.date")}</option>
+          <option value="birds">{t("fields.birds")}</option>
+          <option value="live_weight_kg">{t("fields.liveWeight")}</option>
+          <option value="net_weight_kg">{t("fields.netWeight")}</option>
+          <option value="net_amount">{t("fields.netAmount")}</option>
+        </Select>
+        <Button variant="secondary" size="sm" onClick={() => setSortDir((d) => d === "asc" ? "desc" : "asc")}>{sortDir === "asc" ? "Asc" : "Desc"}</Button>
+      </div>
       {loading ? (
         <Loading />
-      ) : rows.length === 0 ? (
+      ) : filtered.length === 0 ? (
         <EmptyState />
       ) : (
         <div className="overflow-x-auto">
@@ -155,7 +184,7 @@ export function HarvestManager() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {rows.map((row, index) => (
+              {filtered.map((row, index) => (
                 <tr key={String(row.id ?? index)} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                   <td className="whitespace-nowrap px-3 py-2.5">{dateLabel(row.date, locale)}</td>
                   <td className="px-3 py-2.5">{batches.find((b) => b.id === row.batch_id)?.code ?? "-"}</td>
